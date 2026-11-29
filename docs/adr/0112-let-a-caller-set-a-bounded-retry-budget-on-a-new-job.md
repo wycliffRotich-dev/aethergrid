@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed. This ADR decides how a caller gives a new job a retry budget,
+Accepted. This ADR decides how a caller gives a new job a retry budget,
 and how large that budget may be. Nothing in it is built yet and nothing
 is deployed. Each slice that is built adds a dated entry under Progress.
 Related: ADR 0011, ADR 0054, ADR 0098, ADR 0106.
@@ -110,5 +110,14 @@ restored byte for byte after the run.
 
 The sentence in Status that says nothing is built was true when written.
 The lines above are left as written.
+
+Not claimed: safe to expose.
+
+2026-11-29. Status changed to Accepted. The slice was merged as PR 568 and
+is on main at 23707b1, whose signature GitHub reports as verified. The
+full suite passed with 2696 tests in 1111.89 seconds before the commit,
+and the nine checks on 23707b1 passed. The decisions stand as written: a
+whole number from 0 to 3 read in strict mode, no new scope, no migration,
+and no change to reclaim.
 
 Not claimed: safe to expose.
