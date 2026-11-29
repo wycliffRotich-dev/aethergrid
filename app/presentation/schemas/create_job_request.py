@@ -17,6 +17,13 @@ class CreateJobRequest(BaseModel):
     jobs:execute scope on the calling key (ADR 0054).
     """
 
+    max_retries: int = Field(default=0, ge=0, le=3, strict=True)
+    """
+    Optional retry budget for this job (ADR 0112). A whole number
+    from 0 to 3. When absent it is 0, so a reclaim fails the job
+    (ADR 0011). A string, a decimal and a boolean are refused.
+    """
+
     @field_validator("command")
     @classmethod
     def command_must_not_be_empty_or_contain_blanks(
