@@ -157,6 +157,7 @@ def create_job(
         resources,
         caller.tenant_id,
         request.command,
+        max_retries=request.max_retries,
     )
 
     return CreateJobResponse(
