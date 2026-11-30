@@ -96,3 +96,57 @@ steps, the start check and the failure when the second lease is not held
 by worker B come first, then the script.
 
 Not claimed: safe to expose.
+
+2026-11-29. Built and tested. scripts/lease_scenario.py has the function
+run_scenario. It plays the two workers through the routes of the API and
+nothing else, in the order of decision 4. It returns the steps it took,
+each with a UTC time and the ids and answers it saw. The calls, the sleep
+and the clock are arguments, so a test runs a whole run in seconds. A run
+ends as failed and names its step when the start check fails, when an
+answer is not the one expected, or when worker B does not take the job
+(decision 6). The answer to the stale renew is kept exactly as the API
+returned it (decision 5).
+
+Tests. 4 tests in tests/presentation/test_lease_scenario_premises.py pin
+what the decisions rest on. A job with no command, made by a key with no
+scope, goes to the worker on the tighter node. Start confirms it. A node
+that sends no heartbeat is passed over, and a heartbeat brings it back.
+They were written before the driver and passed on the code as it was. 23
+tests in tests/presentation/test_lease_scenario_run.py cover the run. The
+first 9 were written against a stub and all 9 failed with
+NotImplementedError. They passed once the function was written. The other
+14 cover the start check on node A and a bad answer at each of 13 calls.
+They passed when added, and each turns red under a break below. The run
+tests use the real app and move the stored times back instead of waiting.
+
+Mutation check. 19 breaks of scripts/lease_scenario.py were run against
+the 23 tests in test_lease_scenario_run.py, and each turned tests red as
+predicted. The failing cases were:
+
+- start check ignores node B: 1
+- start check ignores node A: 1
+- retry budget of 0 on the job: 10
+- heartbeat check ignores the node answer: 1
+- job check ignores the status code: 1
+- job check ignores a missing id: 1
+- start on A ignores the job status: 1
+- start on A ignores the status code: 1
+- start on B ignores the job status: 1
+- start on B ignores the status code: 1
+- renews on A never checked: 2
+- renew on B never checked: 1
+- complete on B never checked: 1
+- stale renew never checked: 1
+- no heartbeat from worker B and its node: 10
+- step times lose their time zone: 1
+- a failed run reports ok: 17
+- stale renew record drops the body: 1
+- second lease names worker A: 1
+
+That is 54 failing cases in all. No break survived. The file was restored
+byte for byte after the run.
+
+The sentence in Status that says nothing is built was true when written.
+The lines above are left as written.
+
+Not claimed: safe to expose.
