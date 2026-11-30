@@ -150,3 +150,67 @@ The sentence in Status that says nothing is built was true when written.
 The lines above are left as written.
 
 Not claimed: safe to expose.
+
+2026-11-30. Built and tested. The transport and the files of the driver
+are in scripts/lease_scenario_io.py. make_transport gives a post and a get
+that send the key only to the loopback address. The check is the one the
+upgrade rehearsal uses, not a copy. A redirect is not followed and no
+proxy is used, so the key cannot leave through either. A failure to reach
+the API, a timeout and an answer that is not text are the status 0 with
+the text transport error and the name of the error class. The message of
+the error is never used, because the library puts header values into some
+messages and the key is one. read_key_file reads the key from a file.
+save_cluster and load_cluster keep the ids of the two nodes and the two
+workers in a file, and never overwrite it. result_to_json writes the
+result of a run as JSON.
+
+Three rules of the key file go beyond what the decisions state. A file
+that group or others can read is refused. A key with a space, a control
+character or a character outside ASCII is refused. No error names the key.
+The driver is not run by hand yet, because the command line and the wait
+between runs are still to come.
+
+Tests. 51 tests in tests/scripts/test_lease_scenario_io.py were written
+against a stub and the first 41 all failed with NotImplementedError. They
+passed once the code was written. The last 10 close gaps found on reading
+the tests, and passed when added. The tests use a real server on the
+loopback address, which also stands in for a second server that a redirect
+or a proxy would reach.
+
+Mutation check. 43 breaks of scripts/lease_scenario_io.py were run against
+the 51 tests, and 42 turned the tests red that were predicted. The failing
+cases were:
+
+- key file, mask of the mode: mask sees only others 2, mask sees only the
+  group 1, no mode check 4
+- key file, reading: missing file 1, unreadable file 1, non ascii file 1,
+  line end kept 2, ends stripped 3, empty key passes 2
+- key file, characters: space allowed 4, DEL allowed 1, any becomes all 8,
+  raw text returned 2
+- transport, address and route: loopback check gone 7, redirect followed
+  1, proxy used 1
+- transport, request: key without Bearer 2, content type dropped 1, empty
+  post body 1, post as get 1, get as post 1
+- transport, failures: ValueError not caught 3, HTTPException not caught
+  1, refusal body not text 1, refusal not read as an answer 3
+- transport, timeout: post 1, get 1, not passed on 1
+- cluster file: overwritten 1, field set not checked 2, empty id 1, number
+  accepted 1, bad json 1, missing file 1, loaded id swapped 1, saved id
+  swapped 1
+- result: ok always true 1, failed step dropped 1, time not iso 1, detail
+  dropped 1, steps reversed 1, step name lost 1
+
+One break turned out different from what was predicted. When the error
+message was shown instead of the class name, the test that keeps the key
+out of an error failed, and so did the two tests that pin the exact text
+of a refusal that is not text and of an answer that is not HTTP. That is 3
+failing cases and not 1. The break is still red, and the two tests it also
+turned red check the same text.
+
+That is 76 failing cases in all. No break survived. The files were
+restored byte for byte after the run.
+
+The sentence in Status that says nothing is built was true when written.
+The lines above are left as written.
+
+Not claimed: safe to expose.
