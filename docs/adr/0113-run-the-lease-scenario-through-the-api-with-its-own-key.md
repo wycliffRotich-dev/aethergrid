@@ -214,3 +214,93 @@ The sentence in Status that says nothing is built was true when written.
 The lines above are left as written.
 
 Not claimed: safe to expose.
+
+2026-11-30. Built and tested. The command line of the driver is in
+scripts/lease_scenario_cli.py. It has two commands, setup and run. Each
+takes three options: the base URL, the key file and the cluster file. It
+is run as python -m scripts.lease_scenario_cli.
+
+setup makes node A with 4 cores and 8192 MiB, node B with 2 cores and 2048
+MiB, and then one worker on each node, both managed by an agent. A call
+that is not answered with 201 and an id stops setup at once. The ids are
+saved last, and the cluster file is never overwritten. Only the path and
+the status of a refused call are printed. The body is the text of the API,
+and the driver does not print text it does not control.
+
+run reads the key file and the cluster file. Then it waits for node B to
+go quiet. The start check needs node A alive and node B not alive, and
+after a run it is the other way round. So every 5 seconds the driver sends
+a heartbeat to worker A and to node A, and asks the API about node B. It
+stops waiting when node B is not alive, or after 130 seconds. Then it
+plays the scenario, prints the result as JSON on stdout and exits 0 when
+the run is ok and 1 when it is not.
+
+A failed heartbeat, an answer about node B that is not a 200 with a true
+or false value, and the end of the 130 seconds each end the run as failed
+at the step wait_for_node_b_to_go_quiet. Nothing is retried, so an outage
+is not hidden, and the scenario is not played. The detail of that step
+holds only statuses or the seconds waited, never a body.
+
+A key file that cannot be used, a cluster file that cannot be read and a
+base URL that is not the loopback address are each an exit of 2 with a
+fixed text on stderr and no call to the API. The key file is read first.
+The real sleep and the UTC clock are used only when none is given, so the
+tests run with neither. The wait of 5 seconds, its limit of 130 seconds
+and the exit codes go beyond what the decisions state.
+
+Tests. 17 tests of setup were written against a stub and all failed with
+NotImplementedError. 29 tests of run were written the same way. 27 failed,
+20 with NotImplementedError and 7 with AttributeError because the module
+had no run_scenario yet, and 2 passed because they check what the code
+already did. All of them passed once the code was written. The setup file
+now holds 58 tests and the run file 44.
+
+Reading the tests found gaps, and tests were added for them before the
+mutation check. A refused call with a status other than 201 and a body
+that holds an id was not covered. A poll answer other than 200 with a body
+that says node B is quiet was not covered. The test that runs the module
+as a command failed first, because the module exited 0 and did nothing,
+and it passed once the entry point was added. A base URL that is not
+loopback ended in a traceback at first. It is now an exit of 2 with a
+fixed text, and the tests for it check that.
+
+Mutation check. 37 breaks of the setup half were run against its tests,
+which then numbered 56, and each turned the predicted tests red: 112
+failing cases. The failing cases were:
+
+- setup, id checks: 5 breaks, 23 cases
+- setup, text of a refusal: 4 breaks, 25 cases
+- setup, exit on a refusal: 2 breaks, 27 cases
+- setup, calls and saved ids: 5 breaks, 5 cases
+- setup, cluster file exists: 2 breaks, 2 cases
+- setup, key file and key: 3 breaks, 5 cases
+- setup, base URL: 1 break, 2 cases
+- setup, a save that fails: 4 breaks, 8 cases
+- setup, success and exists text: 4 breaks, 4 cases
+- setup, key error text: 2 breaks, 2 cases
+- setup, arguments: 5 breaks, 9 cases
+
+Then 58 breaks of the run half and the wiring were run against both test
+files, 102 tests, and each turned tests red: 534 failing cases. 55 turned
+the predicted tests red. Three breaks of the key file error also turned
+the test that runs the module as a command red. The failing cases were:
+
+- wait, interval and limit: 7 breaks, 12 cases
+- heartbeats of the wait: 7 breaks, 100 cases
+- poll of node B: 6 breaks, 43 cases
+- result of a failed wait: 6 breaks, 96 cases
+- wait before the scenario: 2 breaks, 54 cases
+- exit code and output: 4 breaks, 98 cases
+- arguments of the scenario call: 4 breaks, 4 cases
+- real sleep and clock: 3 breaks, 3 cases
+- key file and cluster file errors: 8 breaks, 29 cases
+- loopback error: 5 breaks, 24 cases
+- key and base URL passed on: 4 breaks, 68 cases
+- module as a command: 2 breaks, 3 cases
+
+No break survived. The files were restored byte for byte after the run.
+
+The sentence in Status that says nothing is built was true when written.
+The lines above are left as written.
+
+Not claimed: safe to expose.
