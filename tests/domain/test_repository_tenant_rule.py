@@ -15,6 +15,7 @@ from app.domain.entities.lease import Lease
 from app.domain.entities.lease_reclaim import LeaseReclaim
 from app.domain.entities.lease_refusal import LeaseRefusal
 from app.domain.entities.node import Node
+from app.domain.entities.scenario_run import ScenarioRun
 from app.domain.entities.worker import Worker
 from app.domain.repositories.api_key_repository import (
     ApiKeyRepository,
@@ -25,6 +26,7 @@ from app.domain.repositories.lease_reclaim_repository import LeaseReclaimReposit
 from app.domain.repositories.lease_refusal_repository import LeaseRefusalRepository
 from app.domain.repositories.lease_repository import LeaseRepository
 from app.domain.repositories.node_repository import NodeRepository
+from app.domain.repositories.scenario_run_repository import ScenarioRunRepository
 from app.domain.repositories.tenant_repository import TenantRepository
 from app.domain.repositories.worker_repository import WorkerRepository
 from app.domain.value_objects.tenant_id import TenantId
@@ -39,6 +41,7 @@ SCOPED_REPOSITORIES = [
     LeaseRefusalRepository,
     LeaseRepository,
     NodeRepository,
+    ScenarioRunRepository,
     WorkerRepository,
 ]
 
@@ -65,6 +68,7 @@ TENANT_CARRYING_ENTITIES = (
     LeaseReclaim,
     LeaseRefusal,
     Node,
+    ScenarioRun,
     Worker,
 )
 
