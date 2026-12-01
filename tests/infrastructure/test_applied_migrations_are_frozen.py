@@ -50,6 +50,9 @@ EXPECTED_CHECKSUMS = {
     "0010_create_the_lease_record_views.sql": (
         "477c978c7c038cf1ec0faf6a2147d4cf05a81b18c8c062422b49f9fc48bbbd26"
     ),
+    "0011_create_the_scenario_runs_table.sql": (
+        "d4fa0bab589abe706c829381f5f885d84fe252f8dd2ef8c4c5534216b25d874b"
+    ),
 }
 
 

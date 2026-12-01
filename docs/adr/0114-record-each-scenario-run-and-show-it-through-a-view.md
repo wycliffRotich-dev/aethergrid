@@ -171,3 +171,106 @@ port, the two implementations with their shared contract and migration
 0011, tests first.
 
 Not claimed: safe to expose.
+
+2026-12-01. Slice 1: the storage for the record of a run is built. The
+service, the route and the public view are later slices, and nothing of
+the record is wired into the application yet.
+
+What is built: the entity ScenarioRun, the exception InvalidScenarioRun,
+the port ScenarioRunRepository, the in-memory and PostgreSQL repositories
+and migration 0011. ScenarioRun is frozen. It refuses a time without a
+zone, a status other than 409, a lease length of 0 or less, a
+last_renewed_at that is not exactly lease_expires_at minus the lease
+length, a last_renewed_at that is not later than lease_acquired_at, and
+any time earlier than the one before it in the order of decision 1, with
+recorded_at last. Equal neighbouring times are accepted. The port keeps
+the first record of a job and raises nothing on a second. list_recent
+returns the newest recorded_at first, then the id ascending, and an empty
+list for a limit below 1. The PostgreSQL repository saves with ON CONFLICT
+on the tenant and the job id and does nothing. The checksum of 0011 is in
+the frozen list, and the repository rule test of ADR 0064, point 4, lists
+the new port and the new entity.
+
+Migration 0011 creates scenario_runs with the columns of decision 1. The
+names chosen for three of them are lease_length_seconds,
+stale_renew_status and stale_renew_body. A check fixes the status at 409
+and a check fixes the lease length above 0. The pair tenant_id and job_id
+is unique. A key on job_id and tenant_id points at jobs, and a key on
+tenant_id, lease_id and job_id points at lease_reclaims, both with ON
+DELETE CASCADE. The database therefore refuses a record whose job or
+reclaim record is missing or is in another tenant, and a record whose
+reclaim record belongs to another job. The public read role has no
+privilege on the table.
+
+Decision 9 is corrected. It says that the migration only adds a table and
+that the key to lease_reclaims names the tenant and the lease. Migration
+0011 also adds a unique index on lease_reclaims over tenant_id, lease_id
+and job_id, and the key of scenario_runs names all three. The index holds
+for every row that exists, because tenant_id and lease_id are already
+unique there, so an older image keeps working after a rollback (ADR 0071,
+decision 7). The sentence in Status that nothing is built yet is out of
+date from this entry on.
+
+New tests, 107: entity 44, in-memory contract 13, PostgreSQL contract 21,
+migration 29. One shared contract runs against both repositories.
+PostgreSQL adds 8 tests of its own: a job that is missing, a reclaim
+record that is missing, a reclaim record of another tenant, a job of
+another tenant, a reclaim record of another job, deletion with the job,
+deletion with the reclaim record, and two saves for one job at once, which
+keep exactly one record. The migration tests run on a scratch schema built
+from the real migration files. They check that 0011 is the next after 0010
+and that the reclaim records which exist before it are kept, the columns,
+the primary key, the two foreign keys, the unique key, the unique index on
+lease_reclaims, each refusal named above, the check on the status, the
+check on the length and that the public read role holds none of the seven
+privileges. The frozen list gained the line of 0011.
+
+Flaws found and fixed. A review of the plan for the migration found that
+the key to lease_reclaims named the tenant and the lease and not the job,
+so a record could name one job and the reclaim record of another job in
+the same tenant. The unique index and the key on three columns close this
+in the database, and a test in the migration file fails without the key on
+three columns. A review of the tests before the breaks found six gaps, and
+a test was added for each: the limit below one saved a single record, so
+the in-memory repository passed without its guard and the test saves two
+records now; a lease length of one second; a zone that gives no offset; a
+time in another zone; an answer with quotes, a backslash, a new line and
+non-ASCII text, kept exactly; and two saves for one job at once.
+
+What each deliberate break turned red, in the real tests. 51 breaks in
+all.
+
+Entity, 23 breaks. The check for a missing offset dropped (8 tests). The
+whole zone check dropped (16). A lease length of 0 accepted (1). A lease
+length of 1 refused (1). A status refused only below 409 (2). A status
+refused only above 409 (2). The last renew refused only when it is below
+the expiry minus the length (1), and only when it is above (1). A last
+renew equal to the acquire accepted (1). Equal neighbouring times refused
+(6). The order check skipped for reclaimed_at (1),
+second_lease_acquired_at (1), completed_at (1), refused_at (1),
+recorded_at (1) and lease_acquired_at (1). The zone check skipped for
+job_created_at (2), lease_acquired_at (2), reclaimed_at (2),
+second_lease_acquired_at (2), completed_at (2), refused_at (2) and
+recorded_at (2).
+
+In-memory repository, 9 breaks. The key with its two parts swapped (4).
+The read ignores the tenant (1). setdefault replaced by assignment (1).
+The list ignores the tenant (1). The id sort dropped (1), the id sort
+reversed (1). recorded_at ascending (3). The limit plus one (1). The limit
+guard dropped (1).
+
+PostgreSQL repository, 10 breaks. ON CONFLICT dropped (2). ON CONFLICT on
+the id (2). The read ignores the tenant (1). The list ignores the tenant
+(1). recorded_at ascending (3). The id descending (1). The limit plus one
+(1). The limit guard dropped (1). lease_acquired_at written from
+job_created_at (9). The answer always written as one fixed text (10).
+
+Migration 0011, 9 breaks. The status check accepts 409 and above (2). The
+length check accepts 0 (1). The unique key dropped (2). The job key
+dropped (1). The reclaim key dropped (5). The reclaim key without its
+cascade (1). The primary key dropped (1). stale_renew_body made nullable
+(1). SELECT granted to the public read role (1).
+
+No break survived.
+
+Not claimed: safe to expose.
