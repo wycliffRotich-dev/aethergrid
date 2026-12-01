@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed. This ADR decides how the scenario of ADR 0106, item 1, is
+Accepted. This ADR decides how the scenario of ADR 0106, item 1, is
 driven. Nothing in it is built yet and nothing is deployed. Each slice
 that is built adds a dated entry under Progress.
 
@@ -302,5 +302,42 @@ No break survived. The files were restored byte for byte after the run.
 
 The sentence in Status that says nothing is built was true when written.
 The lines above are left as written.
+
+Not claimed: safe to expose.
+
+2026-12-01. Status changed to Accepted. The command line of the driver was
+merged as PR 574 and is on main at a204181, whose signature GitHub reports
+as verified. The full suite passed with 2877 tests before the commit, and
+the eleven checks on a204181 passed.
+
+The driver was then run by hand against a real API. The API was started
+from the checkout with uvicorn on the loopback address, with the cluster
+loop running, against a database of its own that was migrated to version
+10. The key belongs to a tenant made for the demo and holds no scope.
+setup was run once, and then run was run three times.
+
+All three runs ended ok with 13 steps, and the last step of each is
+stale_renew_refused with status 409. From the first step to the last the
+runs took 68.2, 67.9 and 68.9 seconds, so a run takes about 68 seconds.
+
+The first two runs found node B quiet at once. The third started as the
+second ended, and it waited 47.1 seconds for node B to go quiet before the
+start check, well inside the limit of 130 seconds.
+
+The job of the first run has these ten events in order: JobCreated,
+JobScheduled, LeaseAcquired, WorkerAssigned, JobReclaimed, JobScheduled,
+LeaseAcquired, WorkerAssigned, LeaseReleased and JobCompleted. The three
+runs together left 3 jobs, 3 lease reclaims, 3 lease refusals and 30
+events, and no lease rows. Every job ended COMPLETED on node B with exit
+code 0 and 1 retry spent of 1.
+
+In the first run the lease was reclaimed about 0.2 seconds after it
+expired, and the row says it was recovered by expired_lease. The refusal
+row says the operation was renew and the reason was no_active_lease. The
+stale renew was answered with 409 and a body that names the worker and
+says it does not own an active lease.
+
+The decisions stand as written. The sentence in Status that says nothing
+is built was true when written. The lines above are left as written.
 
 Not claimed: safe to expose.
