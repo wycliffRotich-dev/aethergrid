@@ -274,3 +274,32 @@ cascade (1). The primary key dropped (1). stale_renew_body made nullable
 No break survived.
 
 Not claimed: safe to expose.
+
+2026-12-04. Slice 2: the scope runs:record and the check that needs it.
+The service, the route, the key, the driver command and the public view
+are later slices, and nothing of this is wired into the application yet.
+
+What is built: RUNS_RECORD, a third member of KNOWN_SCOPES, and
+authorize_run_recording in app/domain/services/run_authorization.py. The
+function is pure and has the shape of authorize_job_creation: it takes
+the scopes a caller holds and raises ScopeDeniedError naming runs:record
+when it is missing. No other scope implies it, and a key may hold other
+scopes beside it. validate_scopes needed no change, so a key can now be
+issued with the scope.
+
+New tests, 9: seven cases in a truth table (no scope, runs:record,
+jobs:execute alone, keys:manage alone, both of those together, an
+unrelated runs scope, and runs:record beside another scope) and two in
+tests/domain/test_api_key_scope.py (the scope is in the vocabulary, and
+validate_scopes accepts it). Each test was seen to fail before the code
+existed, on the missing module and the missing name.
+
+What each deliberate break turned red, in the real tests. 6 breaks in
+all. The condition inverted (7). The check never raising (5). The check
+always raising (2). The wrong scope named in the error (5).
+jobs:execute accepted as enough (2). Any non-empty set of scopes
+accepted (4).
+
+No break survived.
+
+Not claimed: safe to expose.

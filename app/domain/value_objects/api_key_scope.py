@@ -16,7 +16,14 @@ KEYS_MANAGE = "keys:manage"
 Required to issue or revoke API keys (ADR 0055).
 """
 
-KNOWN_SCOPES: frozenset[str] = frozenset({JOBS_EXECUTE, KEYS_MANAGE})
+RUNS_RECORD = "runs:record"
+"""
+Required to record a scenario run (ADR 0114).
+"""
+
+KNOWN_SCOPES: frozenset[str] = frozenset(
+    {JOBS_EXECUTE, KEYS_MANAGE, RUNS_RECORD}
+)
 
 
 def validate_scopes(scopes: Iterable[str]) -> frozenset[str]:
