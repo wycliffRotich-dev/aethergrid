@@ -365,3 +365,46 @@ What the service checks, in addition to decisions 5 and 6.
     writes nothing.
 
 Not claimed: safe to expose.
+
+2026-12-04. Correction and two rules for the events. Three statements of
+the entry above are out of date and are left as written. Two rules come
+from reading the code that writes the events.
+
+Corrected. Item 3 of the entry above says that a refusal saved first by
+another worker leaves no refusal for the right worker and that the run is
+then rejected. That gap is closed in the code and not left as a
+rejection: ADR 0108 now saves a refusal only for the worker of the
+reclaim record, keeps the latest refusal of each kind and has a key in
+the database for the worker (migration 0012). Item 7 is out of date in
+the same way: refused_at is the time of the latest refusal of its kind
+that was saved before the run was recorded. The check on the worker of
+the refusal stays in the service, because rows written before migration
+0012 are not checked by the key. Any line of this ADR that names
+migration 0012 for the public view is out of date, and that migration is
+0013.
+
+The events. The events of a job are written in one place,
+RecordJobEventsService, and every event type that the application writes
+is a fixed string chosen in code. No field of a request becomes an event
+type. The service adds two checks that tie the events to the reclaim
+record, with no tolerance in either.
+1. The JobReclaimed event is not earlier than reclaimed_at of the
+   reclaim record. The recovery path makes the reclaim record first and
+   the event after it, and each time is read from the clock when it is
+   made, so the two can be equal and cannot be in the other order.
+2. The first LeaseAcquired event is not earlier than lease_acquired_at
+   of the reclaim record. The lease is created and saved before its event
+   is made. The rows cannot prove an upper bound, so none is checked.
+Each check has its own reason code and its own test. An event holds no
+lease id, so these two checks and the order of decision 5 are all that
+tie the events to the reclaimed lease. The events themselves are tied to
+the job.
+
+What a record shows. JobCompleted is written when a worker reports its
+outcome, through the worker loop or through the outcome report. A record
+therefore shows that the history kept by the control plane follows the
+lease scenario, with ownership fenced by the lease id. It does not show
+that a process ran, and the text of the public view must not say that it
+does.
+
+Not claimed: safe to expose.

@@ -242,3 +242,45 @@ not part of that failure. The new tests number 63, not 62: the collected
 tests went from 2371 to 2434.
 
 Not claimed: safe to expose.
+
+2026-12-04. Correction. Decisions 2 and 4 let a caller take the record
+of a refusal that it did not make, and this entry closes that before ADR
+0114 relies on the record. No other decision above changes.
+
+What was found. Decision 4 saves the worker of the call, and nothing
+checks that this worker held the lease. Any key in the tenant can call
+renew for another worker of the tenant with the id of a reclaimed lease,
+and that writes a true no_active_lease refusal that names the wrong
+worker. Decision 2 keeps the first refusal of each kind, so that row
+stands in place of the refusal of the worker that did hold the lease. A
+true refusal made early, before the job completed, stands in the same way
+and is never replaced by the later one. Neither forges the record of a
+run. Both stop one from being recorded.
+
+What is decided.
+1. RecordLeaseRefusalService saves a refusal only when the worker of the
+   call is the worker of the reclaim record. For any other worker it
+   saves nothing and logs one line at info level. Renew and release use
+   this one recorder, so one rule covers both.
+2. The repository keeps the refusal with the latest refused_at for each
+   lease, operation and reason, and not the first. A later one replaces
+   the stored row as a whole, an equal or earlier one leaves it, and the
+   insert keeps its conflict target, so the replacement is one statement
+   and two saves at once keep the later.
+3. Migration 0012 adds a unique index on lease_reclaims over tenant_id,
+   lease_id and worker_id, and a key from lease_refusals on the same
+   three columns, with ON DELETE CASCADE. The index holds for every row
+   that exists, because tenant_id and lease_id are already unique there.
+   The key is added NOT VALID: it is checked for every row written from
+   then on, and the migration deletes and changes no existing row. The
+   database therefore refuses a refusal of a worker other than the worker
+   of the reclaim record, whatever the code above it does. An older image
+   keeps working after a rollback (ADR 0071, decision 7), because its
+   insert has the same conflict target. The only insert the key refuses
+   is one for the wrong worker, which is the row that must not exist.
+4. The sentence that a record is written once and never changed, in the
+   docstrings of LeaseRefusal and LeaseRefusalRepository, and the
+   sentence in decision 2 that the first refusal stays, are out of date.
+   A record is replaced only by a later refusal of the same kind.
+
+Not claimed: safe to expose.
