@@ -303,3 +303,65 @@ accepted (4).
 No break survived.
 
 Not claimed: safe to expose.
+
+2026-12-04. Slice 3 decisions: the rules of decisions 5 and 6 are made
+exact before the service is written. Nothing is built by this entry.
+
+Read before writing. The three event repositories do not order alike.
+The in-memory one returns insertion order, SQLite orders by rowid and
+PostgreSQL orders by occurred_at with no second key. None of them
+filters on aggregate_type. The port promises no order and an event has
+no sequence number, so the service sorts the events of the job by
+occurred_at itself and does not rely on the order it is given.
+
+What the service checks, in addition to decisions 5 and 6.
+
+1. The worker. The refusal must name the worker of the reclaimed lease
+   (refusal.worker_id equals reclaim.worker_id). Without this, a key
+   in the tenant could call renew for an idle worker with the lease id
+   of another worker and write a real refusal for that lease. A test
+   gives the two different workers.
+2. The events. Only events with aggregate_type "Job" and the job id as
+   aggregate_id count. The names are the strings the code writes:
+   JobCreated, LeaseAcquired, JobReclaimed and JobCompleted. The job
+   must have exactly one JobCreated, two LeaseAcquired, one JobReclaimed
+   and one JobCompleted. After sorting by occurred_at the order must be
+   JobCreated, LeaseAcquired, JobReclaimed, LeaseAcquired, JobCompleted.
+   Events of other types may lie between them. If two of these five
+   events have the same time, the order cannot be proven and the run is
+   rejected.
+3. The refusal. It must be a renew with the reason no_active_lease. The
+   repository keeps the first refusal of a lease for each operation and
+   reason, so a different worker that refused first leaves no refusal
+   for the right worker, and the run is rejected. A failed save of the
+   refusal leaves no row, and the run is rejected too.
+4. The body. Only the text built from NoActiveLeaseError and the worker
+   of the refusal is accepted. A body that holds the message of
+   LeaseNotFoundError is rejected, and has its own test. Both errors
+   answer 409 through the same route, so the status alone cannot tell
+   them apart.
+5. The times. The entity already refuses a refused_at earlier than
+   completed_at, so the stale renew must be made after the job
+   completed. It also refuses a lease that was never renewed, because
+   last_renewed_at would equal lease_acquired_at. The service catches
+   InvalidScenarioRun and raises ScenarioRunRejected, so the route
+   answers 422 and not 500.
+6. The lease length. The rows do not hold it. It is DEFAULT_LEASE_DURATION
+   from the code at the time of recording, so a run must be recorded
+   under the same code that ran it. A test pins the value at 30 seconds
+   and its failure message names this ADR.
+7. The refusal time. A second refusal of the same kind is not saved, so
+   refused_at can be earlier than the answer the driver saw if the stale
+   worker retried. The two answers are identical. The stored time is
+   still the time of a true refusal of the same kind.
+8. The id and the time of the record. The service uses uuid4 and
+   utc_now from app.domain.entities.lease, as LeaseRefusal.record does.
+   There is no clock to inject.
+9. The rejection. ScenarioRunRejected is a DomainError with a reason
+   code. A missing row and a row of another tenant give the same
+   rejection, and nothing is recorded. The job is read with
+   get_by_id for the tenant and never across tenants.
+10. A second call for a job that has a record returns that record and
+    writes nothing.
+
+Not claimed: safe to expose.
