@@ -8,6 +8,7 @@ from app.domain.exceptions.unknown_api_key_scope_error import (
 from app.domain.value_objects.api_key_scope import (
     JOBS_EXECUTE,
     KNOWN_SCOPES,
+    RUNS_RECORD,
     validate_scopes,
 )
 from tests.support.api_keys import make_api_key
@@ -52,3 +53,14 @@ def test_issue_rejects_an_unknown_scope() -> None:
             label="runner",
             scopes=frozenset({"job:execute"}),
         )
+
+
+def test_runs_record_is_in_the_vocabulary() -> None:
+    assert RUNS_RECORD == "runs:record"
+    assert RUNS_RECORD in KNOWN_SCOPES
+
+
+def test_validate_scopes_accepts_runs_record() -> None:
+    assert validate_scopes([RUNS_RECORD]) == frozenset(
+        {RUNS_RECORD}
+    )
