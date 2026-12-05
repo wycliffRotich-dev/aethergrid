@@ -408,3 +408,94 @@ that a process ran, and the text of the public view must not say that it
 does.
 
 Not claimed: safe to expose.
+
+2026-12-05. Slice 3: RecordScenarioRunService. The route, the key, the
+driver command and the public view are later slices, and nothing of this
+is wired into the application yet.
+
+What is built. The service in app/application/services takes the tenant of
+the key, the job, the lease and the status and body of the answer to the
+stale renew, all by keyword, and nothing else. It reads the job in that
+tenant, the reclaim record of the lease, the refusals of the lease and the
+events of the job, and records only when every rule of decision 5 and of
+the entries of 2026-12-04 holds. Otherwise it raises ScenarioRunRejected
+with the reason code of the first rule that failed and records nothing.
+The reasons are in ScenarioRunRejectionReason: not_found,
+job_not_completed, no_reclaim, reclaim_wrong_job, reclaim_wrong_path,
+no_refusal, refusal_wrong_worker, refusal_wrong_job, events_wrong_count,
+events_tied, events_out_of_order, reclaimed_event_too_early,
+acquired_event_too_early, status_not_409, body_mismatch and
+times_inconsistent. The message of the exception holds the code and
+nothing a caller sent. A missing job and a job of another tenant give the
+same rejection and the same message. A failed read is raised and nothing is
+recorded.
+
+The order of the checks is fixed: the job, the reclaim record, the refusal,
+the counts of the named events, a tie between two of them, their order, the
+two times against the reclaim record, the status, the body and then the
+entity. The service sorts the events by occurred_at itself and checks a tie
+before the order, so the reason does not depend on how a repository
+returned the rows. An InvalidScenarioRun from the entity becomes
+times_inconsistent, so the route will answer 422 and not 500.
+
+A second call for a job that has a record is checked like the first one and
+then returns the record that is kept. This refines item 10 of the entry of
+2026-12-04, which said that a second call returns the first record and
+writes nothing: with no check, any key of the tenant could read a record
+back with a wrong lease, status or body. The repository still keeps the
+first record.
+
+expected_stale_renew_body is a public function in the same module. It
+builds the compact JSON text from NoActiveLeaseError and the worker of the
+refusal, so the route test and the driver of a later slice use the text
+that the service checks and not a copy. The tests of the service write the
+text out by hand, so a mistake in the function cannot pass them. A test
+calls the real renew route with a stale lease and requires the text of the
+answer, byte for byte, to equal both the hand written text and the
+function. It passed against the real route, so the answer of the API is
+the compact form that the service accepts. The pin of
+DEFAULT_LEASE_DURATION at 30 seconds is a test whose failure message names
+this ADR. The length is taken from the code at the time of recording, so a
+run must be recorded under the same code that ran it.
+
+New tests, 112: service 90, domain 18 (the reasons and the exception), body
+3. One test was added to tests/presentation/test_lease_refusal_api.py for
+the bytes of the real route. The service tests are a truth table with one
+case for each rule, and cases that must still record: other event types
+between the named ones, named types of another aggregate type, events saved
+in reverse order, the same events of another job or tenant, and times equal
+to the reclaim record.
+
+Flaws found and fixed. The first file of the service was written with a
+tangled count check and a placeholder for the order, and it was replaced
+before any test ran on it, so the record of the red run is the missing
+module and not the service. A first mutation run left six breaks alive.
+Four were the tenant and id filters of the reclaim, refusal and event
+reads, which a correct repository makes dead, and tests with repositories
+that ignore their filters now kill them. Two stay alive as equivalent
+mutants. A worker id is plain ASCII, so ensure_ascii cannot change the
+text. The body is built from the worker of the refusal, and the service has
+already refused a refusal whose worker differs from the reclaim record, so
+the two are equal at that line.
+
+What each deliberate break turned red, in the real tests. 41 breaks in all,
+39 red and 2 equivalent. The job read without the tenant (4). Any status
+accepted (7). The reclaim tenant check (1), job check (1) and path check
+dropped (2) and inverted (73). The refusal operation filter (1), reason
+filter (1), tenant filter (2), worker check (1) and job check (1) dropped.
+The aggregate type filter (3), aggregate id filter (1) and tenant filter
+(1) of the events dropped. The sort dropped (7). The tie check dropped (8).
+The order check dropped (6). The count check dropped (13), and each of the
+four counts loosened (49 each). The reclaimed event bound dropped (1) and
+made strict (1). The acquired event bound dropped (1) and made strict (1).
+The status check dropped (6). The body check dropped (8). The body built
+with a space (23) and with another key (22). InvalidScenarioRun not caught
+(3). The save dropped (10). The kept record not returned (1). A lease
+length of 31 seconds (16). last_renewed_at taken from the acquire (16).
+job_created_at taken from the first acquire (15). completed_at taken from
+the second acquire (5). The second acquire taken from the first (16).
+refused_at taken from the completion (3).
+
+No break survived except the two equivalent ones named above.
+
+Not claimed: safe to expose.
