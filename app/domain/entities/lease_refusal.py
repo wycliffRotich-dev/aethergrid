@@ -24,7 +24,8 @@ class LeaseRefusal:
     and then removed. The worker is the one that made the refused call,
     and it can differ from the worker of the removed lease.
 
-    Immutable. A record is written once and never changed.
+    Immutable. A record is replaced only by a later refusal of the same
+    kind (ADR 0108, correction of 2026-12-04).
     """
 
     id: UUID

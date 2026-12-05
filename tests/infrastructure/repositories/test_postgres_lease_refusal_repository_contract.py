@@ -10,6 +10,7 @@ from psycopg_pool import ConnectionPool
 from app.domain.entities.lease_reclaim import LeaseReclaim
 from app.domain.entities.tenant import DEFAULT_TENANT_ID
 from app.domain.value_objects.tenant_id import TenantId
+from app.domain.value_objects.worker_id import WorkerId
 from app.infrastructure.repositories.postgres_job_repository import (
     PostgresJobRepository,
 )
@@ -132,4 +133,18 @@ class TestPostgresLeaseRefusalRepositoryContract(
         ) == []
         assert repository.list_for_lease(
             reclaim_of_b.lease_id, reclaim_of_b.tenant_id
+        ) == []
+
+    def test_a_refusal_of_another_worker_than_the_reclaim_is_refused(
+        self,
+        repository,
+    ) -> None:
+        reclaim = self._reclaim()
+        refusal = replace(self._refusal(reclaim), worker_id=WorkerId.new())
+
+        with pytest.raises(psycopg.errors.ForeignKeyViolation):
+            repository.save(refusal)
+
+        assert repository.list_for_lease(
+            reclaim.lease_id, reclaim.tenant_id
         ) == []

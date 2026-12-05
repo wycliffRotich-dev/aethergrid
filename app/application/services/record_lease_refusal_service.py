@@ -59,6 +59,19 @@ class RecordLeaseRefusalService:
             if reclaim is None:
                 return
 
+            if worker_id != reclaim.worker_id:
+                # A call made as a worker that did not hold the lease is
+                # not a refusal of that lease (ADR 0108, correction of
+                # 2026-12-04). It is logged at info level and not as a
+                # warning, so a caller cannot fill the warning log.
+                logger.info(
+                    "The refused %s of lease %s was not recorded: the "
+                    "worker of the call did not hold the lease.",
+                    operation,
+                    lease_id,
+                )
+                return
+
             self._lease_refusal_repository.save(
                 LeaseRefusal.record(
                     reclaim=reclaim,

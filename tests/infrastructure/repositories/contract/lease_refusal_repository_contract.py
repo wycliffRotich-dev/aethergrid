@@ -65,7 +65,7 @@ class LeaseRefusalRepositoryContract:
     ) -> LeaseRefusal:
         return LeaseRefusal.record(
             reclaim=reclaim,
-            worker_id=WorkerId.new(),
+            worker_id=reclaim.worker_id,
             operation=operation,
             reason=reason,
         )
@@ -105,13 +105,49 @@ class LeaseRefusalRepositoryContract:
             reclaim.lease_id, reclaim.tenant_id
         ) == [refusal]
 
-    def test_a_second_refusal_of_the_same_kind_changes_nothing(
+    def test_a_later_refusal_of_the_same_kind_replaces_the_stored_one(
         self,
         repository,
     ) -> None:
         reclaim = self._reclaim()
-        first = self._refusal(reclaim)
-        second = self._refusal(reclaim)
+        first = replace(self._refusal(reclaim), refused_at=BASE)
+        second = replace(
+            self._refusal(reclaim),
+            refused_at=BASE + timedelta(seconds=5),
+        )
+
+        repository.save(first)
+        repository.save(second)
+
+        assert repository.list_for_lease(
+            reclaim.lease_id, reclaim.tenant_id
+        ) == [second]
+
+    def test_an_earlier_refusal_of_the_same_kind_leaves_the_stored_one(
+        self,
+        repository,
+    ) -> None:
+        reclaim = self._reclaim()
+        first = replace(
+            self._refusal(reclaim),
+            refused_at=BASE + timedelta(seconds=5),
+        )
+        second = replace(self._refusal(reclaim), refused_at=BASE)
+
+        repository.save(first)
+        repository.save(second)
+
+        assert repository.list_for_lease(
+            reclaim.lease_id, reclaim.tenant_id
+        ) == [first]
+
+    def test_a_refusal_at_the_same_time_leaves_the_stored_one(
+        self,
+        repository,
+    ) -> None:
+        reclaim = self._reclaim()
+        first = replace(self._refusal(reclaim), refused_at=BASE)
+        second = replace(self._refusal(reclaim), refused_at=BASE)
 
         repository.save(first)
         repository.save(second)

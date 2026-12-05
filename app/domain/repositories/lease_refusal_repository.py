@@ -12,8 +12,9 @@ class LeaseRefusalRepository(ABC):
     Repository contract for the records of renews and releases that lease
     fencing refused (ADR 0108).
 
-    A record is written once and never changed. Implementations may keep
-    records in memory or in PostgreSQL.
+    A record is replaced only by a later refusal of the same kind
+    (ADR 0108, correction of 2026-12-04). Implementations may keep records
+    in memory or in PostgreSQL.
     """
 
     @abstractmethod
@@ -22,9 +23,10 @@ class LeaseRefusalRepository(ABC):
         refusal: LeaseRefusal,
     ) -> None:
         """
-        Persist a record. A record already kept for the same lease, the
-        same operation and the same reason in the same tenant is left as
-        it is, and nothing is raised: the first refusal of each kind stays.
+        Persist a record. When a record is already kept for the same lease,
+        the same operation and the same reason in the same tenant, the one
+        with the later refused_at is kept, as a whole. An equal or earlier
+        record leaves the stored one as it is, and nothing is raised.
         """
         raise NotImplementedError
 

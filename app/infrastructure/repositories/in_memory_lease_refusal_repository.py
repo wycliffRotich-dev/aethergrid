@@ -29,15 +29,16 @@ class InMemoryLeaseRefusalRepository(
         self,
         refusal: LeaseRefusal,
     ) -> None:
-        self._refusals.setdefault(
-            (
-                refusal.tenant_id,
-                refusal.lease_id,
-                refusal.operation,
-                refusal.reason,
-            ),
-            refusal,
+        key = (
+            refusal.tenant_id,
+            refusal.lease_id,
+            refusal.operation,
+            refusal.reason,
         )
+        stored = self._refusals.get(key)
+
+        if stored is None or refusal.refused_at > stored.refused_at:
+            self._refusals[key] = refusal
 
     def list_for_lease(
         self,

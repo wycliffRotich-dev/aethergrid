@@ -284,3 +284,67 @@ What is decided.
    A record is replaced only by a later refusal of the same kind.
 
 Not claimed: safe to expose.
+
+2026-12-05. The Correction of 2026-12-04 is built: the recorder, the
+repositories and migration 0012. Nothing of ADR 0114 is changed by this
+entry.
+
+What is built. RecordLeaseRefusalService saves a refusal only when the
+worker of the call is the worker of the reclaim record. For any other
+worker it saves nothing and logs one line at info level with the lease id
+and the operation, and no warning. The in-memory and the PostgreSQL
+repository keep the refusal with the latest refused_at for each lease,
+operation and reason, and replace the stored one as a whole. An equal or
+earlier refusal leaves it. The PostgreSQL upsert keeps its conflict target
+and sets id, worker_id and refused_at. Migration 0012 adds a unique index
+on lease_reclaims over tenant_id, lease_id and worker_id, and two keys on
+lease_refusals, both ON DELETE CASCADE and both NOT VALID: one on the
+worker and one on the job. Its checksum is in the frozen list. The
+docstrings of LeaseRefusal and LeaseRefusalRepository no longer say that
+a record is written once.
+
+The Correction of 2026-12-04 says that migration 0012 adds one key. It
+adds two. The second ties job_id to the job of the reclaim record, and
+the line in the Correction is out of date and is left as written. The
+job key uses the unique index that migration 0011 added, so job_id is not
+in the update list of the upsert: the database fixes it.
+
+Tests. The full suite went from 2995 to 3036 passed. The migration file
+has 29 tests on a scratch schema built from the real migration files.
+They check the index, the three keys of the old and the new kind, each
+wrong worker and wrong job for both operations and both reasons, that a
+refusal written before 0012 is kept and that new ones are checked, that
+a later refusal replaces a legacy row of another worker, that an insert
+written for the older image is still accepted, and that the public read
+role has no privilege on either table.
+
+Flaws found and fixed. A test of the recorder passed without the guard,
+because keeping the latest refusal hid the foreign row. It was replaced
+by one that counts the saves. A first run of the breaks left one alive,
+the drop of job_id from the update list. It showed that nothing tied the
+job of a refusal to its reclaim record, so the job key was added to 0012,
+the edit of an unmerged file with its checksum computed again, and job_id
+left the update list. My first break of refused_at wrote invalid SQL, so
+its 17 failures proved nothing. It was written again, and its count below
+is the one that counts.
+
+What each deliberate break turned red, in the real tests. 15 breaks in
+all.
+
+Recorder, 5 breaks. The guard dropped (6). The guard inverted (13). The
+guard against a fresh worker (8). The info line raised to a warning (1).
+The return after the log removed (5).
+
+In-memory repository, 4 breaks. The first refusal kept again (1). The
+later refusal refused only when equal (1). The earlier refusal kept (2).
+The key without the operation (1).
+
+PostgreSQL repository, 6 breaks. DO NOTHING again (2). The time guard
+dropped (2). The time guard inverted (3). id dropped from the update (2).
+worker_id dropped from the update (1). refused_at dropped from the update
+(2).
+
+No break survived.
+
+Not claimed: safe to expose. The two keys of migration 0012 do not check
+the rows that existed before it.

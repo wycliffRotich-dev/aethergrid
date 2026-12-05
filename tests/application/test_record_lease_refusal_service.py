@@ -78,7 +78,7 @@ def _record(service, reclaim, worker_id=None, operation=None, reason=None):
     service.record(
         lease_id=reclaim.lease_id,
         tenant_id=reclaim.tenant_id,
-        worker_id=WorkerId.new() if worker_id is None else worker_id,
+        worker_id=reclaim.worker_id if worker_id is None else worker_id,
         operation=(
             LeaseRefusalOperation.RENEW if operation is None else operation
         ),
@@ -93,9 +93,8 @@ def test_a_refusal_of_a_reclaimed_lease_is_saved_with_the_values_of_the_call() -
     refusals = InMemoryLeaseRefusalRepository()
     reclaim = _reclaim()
     reclaims.save(reclaim)
-    worker_id = WorkerId.new()
 
-    _record(_service(reclaims, refusals), reclaim, worker_id=worker_id)
+    _record(_service(reclaims, refusals), reclaim)
 
     saved = refusals.list_for_lease(reclaim.lease_id, reclaim.tenant_id)
 
@@ -105,8 +104,7 @@ def test_a_refusal_of_a_reclaimed_lease_is_saved_with_the_values_of_the_call() -
     assert refusal.id != reclaim.lease_id
     assert refusal.tenant_id == reclaim.tenant_id
     assert refusal.job_id == reclaim.job_id
-    assert refusal.worker_id == worker_id
-    assert refusal.worker_id != reclaim.worker_id
+    assert refusal.worker_id == reclaim.worker_id
 
 
 @pytest.mark.parametrize("operation", list(LeaseRefusalOperation))
@@ -263,3 +261,59 @@ def test_a_lease_without_a_reclaim_record_logs_nothing_above_info(
 
     assert [r for r in caplog.records if r.levelno >= logging.WARNING] == []
     assert refusals.saved == []
+
+
+@pytest.mark.parametrize("operation", list(LeaseRefusalOperation))
+@pytest.mark.parametrize("reason", list(LeaseRefusalReason))
+def test_a_call_of_another_worker_records_nothing(operation, reason) -> None:
+    reclaims = InMemoryLeaseReclaimRepository()
+    refusals = _SpyRefusals()
+    reclaim = _reclaim()
+    reclaims.save(reclaim)
+
+    _record(
+        _service(reclaims, refusals),
+        reclaim,
+        worker_id=WorkerId.new(),
+        operation=operation,
+        reason=reason,
+    )
+
+    assert refusals.saved == []
+    assert refusals.list_for_lease(reclaim.lease_id, reclaim.tenant_id) == []
+
+
+def test_a_call_of_another_worker_after_the_right_one_saves_nothing_more() -> None:
+    reclaims = InMemoryLeaseReclaimRepository()
+    refusals = _SpyRefusals()
+    reclaim = _reclaim()
+    reclaims.save(reclaim)
+    service = _service(reclaims, refusals)
+
+    _record(service, reclaim)
+    _record(service, reclaim, worker_id=WorkerId.new())
+
+    assert [saved.worker_id for saved in refusals.saved] == [reclaim.worker_id]
+    stored = refusals.list_for_lease(reclaim.lease_id, reclaim.tenant_id)
+    assert [saved.worker_id for saved in stored] == [reclaim.worker_id]
+
+
+def test_a_call_of_another_worker_logs_one_info_line_and_no_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    reclaims = InMemoryLeaseReclaimRepository()
+    reclaim = _reclaim()
+    reclaims.save(reclaim)
+
+    with caplog.at_level(logging.DEBUG):
+        _record(
+            _service(reclaims, InMemoryLeaseRefusalRepository()),
+            reclaim,
+            worker_id=WorkerId.new(),
+        )
+
+    assert [r for r in caplog.records if r.levelno >= logging.WARNING] == []
+    info = [r for r in caplog.records if r.levelno == logging.INFO]
+
+    assert len(info) == 1
+    assert str(reclaim.lease_id) in info[0].getMessage()
