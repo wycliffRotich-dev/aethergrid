@@ -499,3 +499,79 @@ refused_at taken from the completion (3).
 No break survived except the two equivalent ones named above.
 
 Not claimed: safe to expose.
+
+2026-12-05. Slice 4 decisions: the route and its wiring are made exact
+before any code is written. Nothing is built by this entry.
+
+The split. Slice 4 is the result of the service, the wiring and POST
+/scenario-runs. The second key and the record command of the driver
+(decision 8) move to slice 5. The route and the wiring change what the
+application serves. The key and the command change what an operator
+handles: a key file and the loopback rule. Each gets its own review. The
+public view stays in slice 6 and the log panel in slice 7.
+
+Read before writing. The routers take require_api_key and
+require_rate_limit as dependencies, and create_job is the pattern for the
+scope check. The limit counts a call before the handler runs, so a
+rejected call is counted too. The application has no handler for
+RequestValidationError, so the answer that FastAPI gives to a request
+that the model refuses is its own, and the first test shows what it holds
+before the route is written. dependencies.py wires nothing about scenario
+runs yet, and api.py includes six routers, each by one call.
+
+The rules of slice 4.
+1. The result. The service returns a small frozen result, run and
+   created. created is true exactly when the id of the kept record is the
+   id that this call built. Reading the repository first would race. A
+   test makes two calls at once and requires one record and one call that
+   reports created. The tests of the service keep calling record by
+   keyword, and a new test pins the return type.
+2. The status codes. 201 for a new record. 200 for a repeat that passes
+   every rule. 422 with the reason code for a rejection. 403 without
+   runs:record. 401 and 429 come from the dependencies that already
+   exist. The checks come in this order: key, limit, scope, request,
+   rules.
+3. The request. It accepts exactly job_id, lease_id, stale_renew_status
+   and stale_renew_body, refuses any other field, and takes no value of
+   another type: a status sent as the text "409" is refused and not
+   turned into a number. stale_renew_body has a max_length just above the
+   real text. A test measures that text from expected_stale_renew_body
+   and the limit is set from it, so the number is not chosen by hand.
+4. The 422. It holds only a fixed code, for a rejection and for a request
+   that the model refuses alike, and never the message or the value of
+   anything the caller sent. The route checks the scope before it reads
+   the body, so a key without runs:record gets the 403 for any body and
+   learns nothing about the model.
+5. The canary. A test puts a canary string in every input field of a
+   rejected call, of a refused request and of a denied scope, and
+   requires that it appears in no response body and no log line.
+6. The wiring. The repository of scenario runs is the Postgres class over
+   the pool if the pool exists and the in-memory class otherwise, built as
+   the refusal repository is. The service is built from the same
+   module-level repositories as the recorders and the recovery services,
+   by get_record_scenario_run_service(). One test against Postgres proves
+   the wiring over one pool.
+7. The denied scope. It is logged at warning level with the id of the key
+   and the missing scope, as create_job does, and the log line holds
+   nothing else from the request.
+8. The router. It is a new file, included in api.py after api_keys_router
+   in the style of the six calls that are there.
+9. The other backends. SQLite and memory cannot share lease state with a
+   worker agent, so on them the route answers 422 no_reclaim. That is
+   correct, and a test states it.
+
+Corrected. Decision 7 says that a job already recorded gets 200 with the
+first record. That is out of date. Since slice 3 the service checks a
+repeat like the first call, so a repeat gets 200 only when it passes
+every rule, and a repeat with a wrong lease, status or body gets 422. The
+line of decision 7 is left as written.
+
+Corrected. The entry of 2026-12-05 for slice 3 says "New tests, 112:
+service 90, domain 18 (the reasons and the exception), body 3" and then
+that one test was added to test_lease_refusal_api.py. The three numbers
+add to 111, which are the tests in new files, and the route test is the
+112th. The total of 112 was right. The list did not show the route test,
+so the lines read as 113, and the PR and commit text of #589 use the same
+words. Those lines are left as written.
+
+Not claimed: safe to expose.
