@@ -28,9 +28,10 @@ class PostgresLeaseRefusalRepository(LeaseRefusalRepository):
     PostgreSQL-backed implementation of LeaseRefusalRepository (ADR 0108).
 
     The table refuses a record whose reclaim record is missing or is in
-    another tenant, and a record whose job is missing. A second record of
-    the same kind for the same lease in the same tenant is no change, so
-    the first one stays.
+    another tenant, a record whose job is missing and a record of a worker
+    other than the worker of the reclaim record (migration 0012). A later
+    record of the same kind for the same lease in the same tenant replaces
+    the stored one as a whole, and an equal or earlier one leaves it.
     """
 
     def __init__(self, pool: ConnectionPool) -> None:
@@ -48,7 +49,11 @@ class PostgresLeaseRefusalRepository(LeaseRefusalRepository):
                     %(job_id)s, %(operation)s, %(reason)s, %(refused_at)s
                 )
                 ON CONFLICT (tenant_id, lease_id, operation, reason)
-                DO NOTHING
+                DO UPDATE SET
+                    id = EXCLUDED.id,
+                    worker_id = EXCLUDED.worker_id,
+                    refused_at = EXCLUDED.refused_at
+                WHERE EXCLUDED.refused_at > lease_refusals.refused_at
                 """,
                 {
                     "id": str(refusal.id),
