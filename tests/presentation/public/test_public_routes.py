@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from concurrent.futures import CancelledError
 from dataclasses import dataclass
 from typing import Any
 
@@ -200,14 +201,64 @@ def _contains(error: BaseException, kind: type[BaseException]) -> bool:
     return any(_contains(inner, kind) for inner in getattr(error, "exceptions", ()))
 
 
+def _assert_stop_reached_the_reader(
+    error: BaseException,
+    reader: FakePublicReader,
+    method: str,
+) -> None:
+    """
+    The reader must have been called once, for this route, before the
+    outcome counts. The test client runs the app in a portal thread, and
+    when the signal leaves the app the portal can report it as the signal
+    itself, as a group that holds it or as a cancelled future, depending
+    on timing. All three are a stop signal that was not turned into a 503,
+    but only when the reader really raised it. A run in which the reader
+    never ran proves nothing.
+    """
+    if [call[0] for call in reader.calls] != [method]:
+        raise AssertionError(
+            f"the reader was called as {reader.calls!r}, expected one call "
+            f"of {method}: the stop signal never reached the app"
+        )
+
+    if _contains(error, _Stop) or isinstance(error, CancelledError):
+        return
+
+    raise AssertionError(
+        f"{type(error).__name__} is neither the stop signal nor a "
+        "cancellation of the portal"
+    )
+
+
 @pytest.mark.parametrize("route", EACH_ROUTE)
 def test_a_stop_signal_is_not_turned_into_a_503(route: Route) -> None:
     reader = FakePublicReader(error=_Stop())
 
-    with pytest.raises((_Stop, BaseExceptionGroup)) as caught:
+    with pytest.raises(
+        (_Stop, BaseExceptionGroup, CancelledError),
+    ) as caught:
         _client(reader).get(route.path)
 
-    assert _contains(caught.value, _Stop)
+    _assert_stop_reached_the_reader(caught.value, reader, route.method)
+
+
+@pytest.mark.parametrize(
+    ("error", "calls", "why"),
+    [
+        pytest.param(RuntimeError("x"), 1, "neither", id="not-a-stop-signal"),
+        pytest.param(_Stop(), 0, "never reached", id="reader-never-ran"),
+        pytest.param(CancelledError(), 0, "never reached", id="cancelled-and-never-ran"),
+        pytest.param(_Stop(), 2, "never reached", id="reader-ran-twice"),
+    ],
+)
+def test_the_stop_signal_check_rejects_what_proves_nothing(
+    error: BaseException, calls: int, why: str
+) -> None:
+    reader = FakePublicReader()
+    reader.calls = [("list_nodes", 100)] * calls
+
+    with pytest.raises(AssertionError, match=why):
+        _assert_stop_reached_the_reader(error, reader, "list_nodes")
 
 
 def test_the_route_table_of_the_tests_equals_the_public_paths() -> None:
