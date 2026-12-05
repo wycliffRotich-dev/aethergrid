@@ -11,6 +11,9 @@ from fastapi.testclient import TestClient
 from app.application.services.acquire_lease_service import (
     AcquireLeaseService,
 )
+from app.application.services.record_scenario_run_service import (
+    expected_stale_renew_body,
+)
 from app.domain.entities.job import Job
 from app.domain.entities.lease_refusal import LeaseRefusal
 from app.domain.enums.lease_recovery_path import LeaseRecoveryPath
@@ -185,3 +188,20 @@ def test_a_lease_nobody_held_is_refused_and_not_recorded() -> None:
             )
             == []
         )
+
+
+def test_the_stale_renew_body_is_the_exact_text_a_scenario_run_records() -> None:
+    with TestClient(app) as client:
+        worker_id, _tenant_id, _job, lease_id = _reclaimed_lease(client)
+
+        response = client.post(
+            f"/workers/{worker_id}/lease/renew",
+            json={"lease_id": str(lease_id)},
+        )
+
+        # Written out by hand, byte for byte, as the API sends it.
+        assert response.status_code == 409
+        assert response.text == (
+            '{"detail":"Worker \'' + worker_id + '\' does not own an active lease."}'
+        )
+        assert response.text == expected_stale_renew_body(WorkerId(worker_id))
