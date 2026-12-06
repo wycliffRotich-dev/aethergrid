@@ -1,10 +1,9 @@
-from sqlite3 import Connection
-
 from app.domain.entities.event import Event
 from app.domain.entities.tenant import DEFAULT_TENANT_ID
 from app.domain.value_objects.event_id import EventId
 from app.domain.value_objects.tenant_id import TenantId
 from app.infrastructure.repositories.sqlite_connection import (
+    SerializedConnection,
     create_connection,
 )
 from app.infrastructure.repositories.sqlite_event_repository import (
@@ -17,7 +16,7 @@ class TestSqliteEventRepositoryContract:
     Contract tests for the SQLite EventRepository implementation.
     """
 
-    connection: Connection
+    connection: SerializedConnection
 
     def setup_method(self) -> None:
         self.connection = create_connection(

@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import os
-
 import pytest
 
 from app.domain.value_objects.api_key_scope import JOBS_EXECUTE
@@ -93,39 +91,16 @@ def reset_repositories():
     tests already use for the same reason (see
     tests/infrastructure/repositories/test_postgres_job_repository_contract.py).
 
+    Under sqlite the jobs, nodes and events tables share one connection
+    and are emptied with DELETE, after tests/conftest.py has refused a
+    file that is not a test file. The workers are in memory and are
+    cleared as the memory backend clears them.
+
     Scoped to tests/presentation/ only, by virtue of where this
     file lives.
     """
-    from app.presentation.dependencies import (
-        _job_repository,
-        _node_repository,
-        _worker_repository,
-    )
+    from tests.support.repository_reset import empty_repositories
 
-    backend = os.getenv(
-        "NEUROMESH_STORAGE_BACKEND",
-        "memory",
-    ).lower()
-
-    def _reset() -> None:
-        if backend == "postgres":
-            with _job_repository._pool.connection() as conn:
-                # DELETE in one statement, not TRUNCATE. TRUNCATE ... CASCADE
-                # took about half a second per call and ran twice per
-                # test. Every table it cleared is cleared here too, plus
-                # events, which references jobs.
-                conn.execute(
-                    "WITH e AS (DELETE FROM events), "
-                    "l AS (DELETE FROM leases), "
-                    "w AS (DELETE FROM workers), "
-                    "j AS (DELETE FROM jobs) "
-                    "DELETE FROM nodes"
-                )
-        else:
-            _job_repository.clear()
-            _node_repository.clear()
-            _worker_repository.clear()
-
-    _reset()
+    empty_repositories()
     yield
-    _reset()
+    empty_repositories()

@@ -3,7 +3,6 @@ from __future__ import annotations
 import builtins
 import json
 from datetime import UTC, datetime
-from sqlite3 import Connection
 
 from app.domain.entities.event import Event
 from app.domain.repositories.event_repository import (
@@ -11,6 +10,9 @@ from app.domain.repositories.event_repository import (
 )
 from app.domain.value_objects.event_id import EventId
 from app.domain.value_objects.tenant_id import TenantId
+from app.infrastructure.repositories.sqlite_connection import (
+    SerializedConnection,
+)
 
 
 class SqliteEventRepository(EventRepository):
@@ -20,7 +22,7 @@ class SqliteEventRepository(EventRepository):
 
     def __init__(
         self,
-        connection: Connection,
+        connection: SerializedConnection,
     ) -> None:
         self._connection = connection
 

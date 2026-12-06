@@ -15,6 +15,7 @@ import pytest
 from app.infrastructure.database_credentials import (
     resolve_database_password,
 )
+from tests.support.sqlite_test_database import require_sqlite_test_database
 
 
 def _database_name(url: str) -> str:
@@ -34,6 +35,10 @@ if os.environ.get("NEUROMESH_STORAGE_BACKEND", "").lower() == "postgres":
             "name ends in _test. Refusing to run."
         )
     os.environ["NEUROMESH_DATABASE_URL"] = test_url
+
+if os.environ.get("NEUROMESH_STORAGE_BACKEND", "").lower() == "sqlite":
+    # The default is the one dependencies.py uses when the variable is unset.
+    require_sqlite_test_database(os.environ.get("NEUROMESH_DB_PATH", "neuromesh.db"))
 
 
 @pytest.fixture(scope="session")
