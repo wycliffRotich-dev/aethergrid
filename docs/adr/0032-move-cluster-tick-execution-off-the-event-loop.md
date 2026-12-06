@@ -108,3 +108,15 @@ same event-loop-safety property with a one-line change at a single
 call site, at the cost of a thread per concurrent execution rather
 than a purely async one. Worth revisiting if thread-pool exhaustion
 (see Consequences, Negative) ever becomes real.
+
+2026-12-06. Corrected. The Decision says that no repository code changes
+are needed for this to be safe, and the second item under Negative says
+it is safe given the thread safety of ConnectionPool. Both hold for
+PostgreSQL only. The sqlite backend builds its job, node and event
+repositories over one sqlite3 connection, and moving the tick to a
+worker thread put that connection in use from two threads at once. It
+raised errors and returned rows with empty columns, and a test of three
+repositories on one connection also got a row other than the one asked
+for. The lines above are left as written. The connection is serialized
+by one lock now, and the Progress entry of ADR 0114 that closes the race
+has the numbers.

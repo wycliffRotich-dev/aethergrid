@@ -19,6 +19,9 @@ from app.domain.value_objects.resource_requirements import (
     ResourceRequirements,
 )
 from app.domain.value_objects.tenant_id import TenantId
+from app.infrastructure.repositories.sqlite_connection import (
+    SerializedConnection,
+)
 
 _CREATE_TABLE_SQL = """
 CREATE TABLE IF NOT EXISTS nodes (
@@ -49,7 +52,7 @@ class SqliteNodeRepository(NodeRepository):
 
     def __init__(
         self,
-        connection: sqlite3.Connection,
+        connection: SerializedConnection,
     ) -> None:
         self._connection = connection
         self._connection.execute(_CREATE_TABLE_SQL)

@@ -17,6 +17,9 @@ from app.infrastructure.repositories.in_memory_event_repository import (
 from app.infrastructure.repositories.in_memory_lease_reclaim_repository import (
     InMemoryLeaseReclaimRepository,
 )
+from app.infrastructure.repositories.sqlite_event_repository import (
+    SqliteEventRepository,
+)
 from app.presentation.api import app
 from app.presentation.auth import require_api_key
 from app.presentation.dependencies import (
@@ -108,6 +111,23 @@ def age(seconds: float) -> None:
         _worker_repository.save(worker)
 
 
+def _shift_sqlite_events(repository: SqliteEventRepository, delta: timedelta) -> None:
+    """
+    Move every stored event time back by delta. The times are TEXT in
+    isoformat, so each one is parsed, shifted and written back in the
+    same format, on the connection the repository itself uses.
+    """
+    connection = repository._connection
+    rows = connection.execute("SELECT id, occurred_at FROM events").fetchall()
+    for row in rows:
+        shifted = datetime.fromisoformat(row["occurred_at"]) - delta
+        connection.execute(
+            "UPDATE events SET occurred_at = ? WHERE id = ?",
+            (shifted.isoformat(), row["id"]),
+        )
+    connection.commit()
+
+
 def age_history(seconds: float) -> None:
     """
     Move every stored event and reclaim record back by the given seconds.
@@ -134,11 +154,16 @@ def age_history(seconds: float) -> None:
                 {"seconds": float(seconds)},
             )
         return
-    assert isinstance(_event_repository, InMemoryEventRepository)
-    assert isinstance(_lease_reclaim_repository, InMemoryLeaseReclaimRepository)
     delta = timedelta(seconds=seconds)
-    events = _event_repository._events
-    events[:] = [replace(event, occurred_at=event.occurred_at - delta) for event in events]
+    if isinstance(_event_repository, SqliteEventRepository):
+        _shift_sqlite_events(_event_repository, delta)
+    else:
+        assert isinstance(_event_repository, InMemoryEventRepository)
+        events = _event_repository._events
+        events[:] = [
+            replace(event, occurred_at=event.occurred_at - delta) for event in events
+        ]
+    assert isinstance(_lease_reclaim_repository, InMemoryLeaseReclaimRepository)
     reclaims = _lease_reclaim_repository._records
     for key, record in list(reclaims.items()):
         reclaims[key] = replace(

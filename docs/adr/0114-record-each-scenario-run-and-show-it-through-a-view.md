@@ -739,3 +739,141 @@ wiring 4 and body reading 6. The registry and the key sweep gain no
 case. Their 6 tests pass with the new route.
 
 Not claimed: safe to expose.
+
+2026-12-06. The tests of tests/presentation run on SQLite, and the one
+connection that the sqlite backend shares between its repositories is
+made safe for threads. The entry of slice 4 is corrected below and left
+as written.
+
+Corrected. The entry of slice 4 says that SQLite was not run, that no
+test under tests/presentation can start on it, and that this is left for
+its own change. It was run here and the gap is closed. The reset fixture
+called clear on SqliteJobRepository, which has none, so every test under
+tests/presentation errored in setup, 53 of 53 in the route test file of
+slice 4. Whether a run driven by a separate agent process finds its
+records on SQLite or memory is still not shown. The lines of the entry
+of slice 4 stay as written.
+
+What was run. tests/presentation on SQLite: 750 passed in 2 minutes 53
+seconds. On memory: 750 passed in 21.70 seconds. On PostgreSQL with
+tests/architecture and tests/support: 823 passed in 1 minute 16 seconds.
+On PostgreSQL, tests/application, tests/scripts, tests/architecture and
+tests/support: 1179 passed in 44.14 seconds. The 70 tests of
+tests/infrastructure/repositories/test_sqlite_*.py pass. CI runs
+PostgreSQL only.
+
+Running tests on SQLite. Set NEUROMESH_STORAGE_BACKEND=sqlite and set
+NEUROMESH_DB_PATH to a file whose name ends in _test.db. The reset
+deletes every row of the jobs, nodes and events tables.
+NEUROMESH_DB_PATH defaults to neuromesh.db and is /data/neuromesh.db in
+the image, so tests/conftest.py refuses any other path before the
+application is imported, as it refuses a PostgreSQL database whose name
+does not end in _test. The guard is require_sqlite_test_database in
+tests/support/sqlite_test_database.py. It also accepts :memory:, and no
+run was made on it.
+
+Flaws found and fixed. The flaky test
+test_a_long_running_job_does_not_block_other_requests failed on SQLite
+from time to time, and the traceback of one failure showed
+sqlite3.InterfaceError raised in SqliteJobRepository.get_by_id on a
+thread of the request pool. The sqlite backend builds the job, node and
+event repositories over one sqlite3 connection opened with
+check_same_thread=False. Since ADR 0032 the cluster tick runs on a
+worker thread while requests run on the event loop and its thread pool,
+so the connection is used from several threads at once. The docstring of
+create_connection left it to the callers to serialize their use, and
+none did.
+
+Measured with the Python 3.12.3 and SQLite 3.45.1 of this run. Eight
+threads running one SELECT 3000 times each on one shared connection,
+with no repository code, raised errors in 5 of 5 attempts, 810 to 2973
+of them bad parameter or other API misuse in 24000 calls, and in 1
+attempt a decode error on text that was not there.
+
+The new test_sqlite_shared_connection_threads.py runs 8 threads for 120
+rounds over the three repositories on one connection. It was red in 5 of
+5 runs before the fix. It showed misuse, a broken transaction state
+(cannot start a transaction within a transaction, and cannot commit
+because no transaction is active), rows read back with empty columns,
+saved rows not found, events lost or duplicated, a lookup by id that
+returned a different row than the one asked for, a UNIQUE failure on a
+new event id in 2 of 5 runs, and a tenant conflict refused for a job or
+a node that had just been created, because save judges a conflict from
+the row count of its statement. Every failure began in a repository
+method and none in the test. All rows in the test belong to one tenant,
+so whether a row of another tenant could be returned was not tested.
+
+Fixed. create_connection in
+app/infrastructure/repositories/sqlite_connection.py returns
+SerializedConnection, which holds one lock. execute takes it, reads
+every row, copies the row count and closes its cursor before it lets go,
+so no cursor outlives the call that made it. commit and close take it
+too. The repositories keep their code and take the new type. After the
+fix the new test passed 10 of 10 runs and the flaky test passed 10 of 10
+on SQLite. For a race that is evidence and not proof, so the proof is
+the breaks below. The Dockerfile sets the sqlite backend and
+docker-compose.yml sets postgres. PostgreSQL goes through the connection
+pool and shares no connection, and the flaky test was green on it in
+every run.
+
+The harness gap. age_history in tests/support/lease_scenario.py, written
+in slice 4, had a PostgreSQL branch and a memory branch and asserted
+that the events were in memory, so the whole scenario test of the wiring
+file failed on SQLite in 3 of 3 runs. It has a SQLite branch now. It
+reads each stored time, shifts it as a datetime and writes it back in
+the same text form, on the connection of the event repository. The test
+passes on SQLite in 3 of 3 runs, and on memory and PostgreSQL.
+
+Leaks found by the new reset tests. The reset of the memory backend
+never emptied the events. The reset of memory and SQLite never emptied
+the leases, the reclaim records, the refusal records and the scenario
+runs, which PostgreSQL empties through foreign keys that cascade from
+jobs, nodes and workers. A test for each was written first. The test of
+the events was red on memory, and the test of the four lease stores was
+red on memory and SQLite. Both were green on PostgreSQL, and every store
+held a row before the reset. They pass on all three backends now, and no
+other test depended on the leftovers: tests/presentation passes on all
+three. The reset is one function, empty_repositories in
+tests/support/repository_reset.py, which the fixture calls before and
+after each test.
+
+What each deliberate break turned red. 46 breaks in all, 44 red and 2
+equivalent, every file restored byte for byte. Guard, 9 of 9: the call
+dropped, the default path changed, the backend test never true, any path
+accepted, a name that only contains _test.db accepted, the bare name
+accepted, :memory: refused, the suffix shortened, no error raised.
+Reset, 19 of 21: each of the three DELETEs on SQLite, the commit, the
+worker clear, the branch never taken, the clears of jobs, nodes, workers
+and events on memory, the events, jobs and nodes deletes on PostgreSQL,
+each of the four lease stores, the branch that empties them and its
+clear. The SQLite branch never taken died as setup errors and not as
+failed tests, because the fixture then calls clear on a class that has
+none. age_history, 5 of 5: shift not applied, wrong sign, commit
+dropped, events not shifted, only the first shifted.
+SerializedConnection, 11 of 11: the lock removed from execute, from
+commit and from close, the read of rows moved out of the lock, the
+cursor not closed, the row count always 0, and five faults in the
+reading of rows.
+
+The first run left 11 real gaps alive: the commit of the reset and of
+age_history, a partial shift, no lock on commit and on close, which
+three retries of the thread test did not hit, the cursor close, and five
+members of the reading of rows. They were killed by tests written after
+it. sqlite_committed.py reads through a second connection, which sees
+only committed rows. test_age_history.py shifts three events.
+test_sqlite_serialized_connection.py checks the lock without threads,
+with a stand-in connection that records whether the lock is held at each
+call.
+
+Two stay alive as equivalent mutants. The deletes of leases and of
+workers in the PostgreSQL statement of the reset change nothing, because
+leases.job_id, leases.worker_id and workers.node_id are ON DELETE
+CASCADE (migrations 0001 and 0004) and the deletes of jobs and nodes
+carry them. Both survived with a lease row present. They are left in the
+statement.
+
+New tests, 30: guard 13, serialized connection 13, shared connection
+threads 1, reset 1, lease state 1 and age_history 1.
+
+Not claimed: that CI runs SQLite, which it does not, or that SQLite is
+fit for concurrent load.
