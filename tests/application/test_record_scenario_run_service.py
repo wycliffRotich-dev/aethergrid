@@ -7,8 +7,16 @@ and expects one reason code and no record.
 from __future__ import annotations
 
 import inspect
+import threading
 from collections.abc import Callable
-from dataclasses import dataclass, field, replace
+from dataclasses import (
+    FrozenInstanceError,
+    dataclass,
+    field,
+    fields,
+    is_dataclass,
+    replace,
+)
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
@@ -17,6 +25,7 @@ import pytest
 
 from app.application.services.record_scenario_run_service import (
     RecordScenarioRunService,
+    ScenarioRunRecording,
 )
 from app.domain.entities.event import Event
 from app.domain.entities.job import Job
@@ -218,15 +227,8 @@ def _call(
     world: _World,
     **overrides: Any,
 ) -> ScenarioRun:
-    arguments: dict[str, Any] = {
-        "tenant_id": world.tenant_id,
-        "job_id": world.job_id,
-        "lease_id": world.lease_id,
-        "stale_renew_status": world.status,
-        "stale_renew_body": world.body,
-    }
-    arguments.update(overrides)
-    return service.record(**arguments)
+    recording: ScenarioRunRecording = _call_result(service, world, **overrides)
+    return recording.run
 
 
 def _nothing_recorded(world: _World) -> bool:
@@ -841,3 +843,103 @@ def test_events_that_are_not_of_this_job_are_not_counted_whatever_the_repository
 
     assert run.job_id == world.job_id
     assert run.completed_at == world.events[COMPLETED_AT].occurred_at
+
+
+# Slice 4, rule 1: the service reports whether this call created the record.
+
+
+def _call_result(
+    service: RecordScenarioRunService,
+    world: _World,
+    **overrides: Any,
+) -> Any:
+    arguments: dict[str, Any] = {
+        "tenant_id": world.tenant_id,
+        "job_id": world.job_id,
+        "lease_id": world.lease_id,
+        "stale_renew_status": world.status,
+        "stale_renew_body": world.body,
+    }
+    arguments.update(overrides)
+    return service.record(**arguments)
+
+
+class _ReadsMeetAtABarrier(InMemoryScenarioRunRepository):
+    """Holds each thread after its first read until both threads have read."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._barrier = threading.Barrier(2, timeout=5)
+        self._seen = threading.local()
+
+    def get_for_job(
+        self,
+        job_id: JobId,
+        tenant_id: TenantId,
+    ) -> ScenarioRun | None:
+        found = super().get_for_job(job_id, tenant_id)
+        if not getattr(self._seen, "waited", False):
+            self._seen.waited = True
+            self._barrier.wait()
+        return found
+
+
+def test_a_first_call_reports_that_it_created_the_record() -> None:
+    world = _world()
+
+    result = _call_result(_service(world), world)
+
+    assert result.created is True
+    assert result.run == world.scenario_runs.get_for_job(world.job_id, world.tenant_id)
+
+
+def test_a_valid_repeat_reports_that_it_created_nothing_and_carries_the_first_record() -> None:
+    world = _world()
+    service = _service(world)
+
+    first = _call_result(service, world)
+    second = _call_result(service, world)
+
+    assert first.created is True
+    assert second.created is False
+    assert second.run == first.run
+
+
+def test_the_result_is_a_frozen_pair_of_the_run_and_the_created_flag() -> None:
+    world = _world()
+
+    result = _call_result(_service(world), world)
+
+    assert is_dataclass(result)
+    assert [item.name for item in fields(result)] == ["run", "created"]
+    with pytest.raises(FrozenInstanceError):
+        result.created = False
+
+
+def test_two_calls_at_once_record_one_run_and_only_one_reports_created() -> None:
+    world = _world()
+    world.scenario_runs = _ReadsMeetAtABarrier()
+    service = _service(world)
+    results: list[Any] = []
+    errors: list[Exception] = []
+
+    def call() -> None:
+        try:
+            results.append(_call_result(service, world))
+        except Exception as error:
+            errors.append(error)
+
+    threads = [threading.Thread(target=call) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert errors == []
+    assert len(results) == 2
+    assert [result.created for result in results].count(True) == 1
+    assert results[0].run == results[1].run
+    assert world.scenario_runs.list_recent(
+        tenant_id=world.tenant_id,
+        limit=10,
+    ) == [results[0].run]

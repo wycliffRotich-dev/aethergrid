@@ -55,6 +55,7 @@ _W_RENEW = "test_worker_renew_route_tenant_isolation_api.py"
 _W_START = "test_worker_start_route_tenant_isolation_api.py"
 _W_OUTCOME = "test_worker_outcome_routes_tenant_isolation_api.py"
 _W_BEAT = "test_worker_heartbeat_route_tenant_isolation_api.py"
+_RUNS = "test_scenario_run_tenant_isolation_api.py"
 _PROBE = "Probe named exempt by ADR 0064 point 10. Returns a status, no tenant data."
 
 REGISTRY: dict[Route, Entry] = {
@@ -93,6 +94,7 @@ REGISTRY: dict[Route, Entry] = {
     ("POST", "/workers/{worker_id}/jobs/{job_id}/complete"): _scoped(_W_OUTCOME),
     ("POST", "/workers/{worker_id}/jobs/{job_id}/fail"): _scoped(_W_OUTCOME),
     ("POST", "/workers/{worker_id}/jobs/{job_id}/cancel"): _scoped(_W_OUTCOME),
+    ("POST", "/scenario-runs"): _scoped(_RUNS),
 }
 
 
