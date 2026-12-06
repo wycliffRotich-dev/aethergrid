@@ -575,3 +575,167 @@ so the lines read as 113, and the PR and commit text of #589 use the same
 words. Those lines are left as written.
 
 Not claimed: safe to expose.
+
+2026-12-06. Slice 4: the result of the service, POST /scenario-runs and
+its wiring. The second key, the record command of the driver, the public
+view and the log panel are later slices. Two lines of the entry
+of 2026-12-05 are corrected below and left as written.
+
+What is built. record in RecordScenarioRunService returns a frozen
+ScenarioRunRecording with run and created. created is true exactly when
+the id of the kept record is the id that this call built, and it is
+worked out after the save, so of two calls at once only one reports it.
+The router in app/presentation/routers/scenario_runs.py answers 201 for
+a new record, 200 for a repeat that passes every rule, 422 with the
+reason code for a rejection and 403 without runs:record. The 401 and the
+429 come from the dependencies that every router has. The answer holds
+every field of the record except tenant_id, with the ids as text, and
+only the status code says whether this call created it. The tenant is
+the tenant of the key. dependencies.py builds the repository of runs as
+the refusal repository is built, and get_record_scenario_run_service
+builds the service from the same module level repositories as the
+recorders. api.py includes the router after api_keys_router. The
+tenancy registry has one more entry. No migration is added.
+
+The order of the checks. FastAPI 0.162.0 was run with a declared body
+and a dependency that raises 401. A body that is not JSON answered 422
+although the dependency raises 401, and a well formed body of the wrong
+type answered 401. So a handler that declares its body cannot keep the
+order of 2026-12-05 (key, limit, scope, request, rules) for a caller
+with no key, and a route class that rewrites the error of the model
+cannot either. The handler takes no body parameter. A dependency reads
+the body, and it depends on the scope check, so it runs after the key,
+the limit and the scope. It reads the stream in pieces, refuses at once
+a body that passes MAX_REQUEST_BYTES, checks the text with
+model_validate_json and drops the error of the model, because that
+error holds what the caller sent. Every refusal of the request answers
+the same 422 with the detail invalid_request. That code belongs to the
+presentation layer and is not a member of ScenarioRunRejectionReason.
+A client that leaves before the body is whole gets the same refusal.
+
+The request. RecordScenarioRunRequest has four fields, job_id, lease_id,
+stale_renew_status and stale_renew_body. It refuses any other field and
+is strict, so the text "409" is not read as the number 409. The text of
+the body may hold 96 characters, and a test requires that limit to lie
+between the real length of the answer, taken from
+expected_stale_renew_body, and 16 above it. The request may hold 1664
+bytes: 12 for each character of the longest text, because a character
+outside the basic plane is two escapes of six bytes, and 512 for the
+rest. The longest valid request was measured at 1298 bytes. A test
+builds it and requires the cap to lie between that size and 512 above
+it, so the cap cannot grow while every test passes.
+
+The denied scope is logged at warning level with the id of the key and
+the missing scope, as create_job does, and the line holds nothing else.
+A test puts a canary string in every field of a rejected call, of a
+refused request and of a denied scope, and in a malformed body, and
+requires it in no answer and no log line. One more test makes the job
+repository fail and asks the same of the answer and of what is stored.
+ErrorTrackingService logs the traceback of an unhandled error and keeps
+its message, and nothing in app reads what it keeps.
+
+Corrected. Item 9 of the entry of 2026-12-05 says that on SQLite and
+memory the route answers 422 no_reclaim because they cannot share lease
+state with a worker agent. What was run: on PostgreSQL and on memory, in
+one process, a whole run of the scenario driver through the real routes
+was recorded with 201, and the repeat answered 200. On both, a completed
+job with no reclaim record answers 422 no_reclaim. SQLite was not run.
+No test under tests/presentation can start on it, because the reset
+fixture calls clear on the job repository and SqliteJobRepository has
+none, and CI runs PostgreSQL only. That gap is older than this slice and
+is left for its own change, because every route test shares the fixture.
+Whether a run driven by a separate agent process finds its records on
+those backends is not shown here. The line of item 9 stays as written.
+
+Corrected. Item 3 of the entry of 2026-12-05 says that the limit on
+stale_renew_body is set from the text that a test measures, so the
+number is not chosen by hand. It is chosen by hand:
+MAX_STALE_RENEW_BODY_LENGTH is the number 96. A test measures the real
+text with expected_stale_renew_body and requires the limit to lie
+between its length and 16 above it, so the number cannot drift far
+from the text, but it is not computed from it. The line of item 3
+stays as written.
+
+Flaws found and fixed. The first whole run answered 422
+times_inconsistent. The test harness moves leases, nodes and workers
+back by each wait but left the events and the reclaim records, so
+lease_acquired_at came 49.861 seconds before job_created_at, and the
+entity refuses a time earlier than the one before it. The route and the
+service were right. World(shift_history=True) now moves events and
+reclaim records by the same seconds. Only this test sets it, and the 23
+older scenario tests pass unchanged. The same test built the job id from
+a string, so the in-memory repository found no row. A JobId holds a UUID,
+and the test was fixed. The first race test let the break that works out
+created before the save pass. The barrier now waits after the read, and
+that break turns one test red. A test that looked for the service getter
+in app.routes found nothing, because included routers are not top level
+routes. It was removed, and the break that builds the service inside the
+handler turns 24 tests red. Two more breaks stayed alive in a first run
+of the mutations: a byte cap raised, which a test built from the cap
+itself could not see, and a status passed on as 409. The pin on the cap
+and a test that sends status 200 and requires the service to receive it
+kill them. A client that leaves while the body is read raised
+ClientDisconnect out of the dependency and nothing caught it, so a key
+holder could end a call with an unhandled error and a logged traceback.
+A test was written first and failed on that exception in both of its
+cases, and the read now answers the fixed 422. The mutation run then
+showed that the test of a body sent from a generator did not prove that
+pieces are joined: the break that keeps only the first piece passed all
+111 tests. The 30 tests that the break of the last piece turned red
+died because stream() ends with an empty piece, which empties the
+buffer, so they said nothing about joining. The pieces, the cap and the
+leaving client are now tested in test_scenario_run_body_reading.py,
+which gives the dependency a fixed list of messages, and the route test
+is renamed for what it proves.
+
+Red before the code. The four tests of the service result were written
+before the change and failed as they should: three on a missing created
+and one on the field list of the result. The tests of the request and of
+the route have no record of a red run before the code, so their proof is
+the mutation run below. The first version of the disconnect test was
+run before the fix and failed in both cases on ClientDisconnect. The file
+that replaced it was not run before the fix, and its proof is the
+mutation run below.
+
+What each deliberate break turned red, in the real tests. 35 breaks in
+all, 33 red and 2 equivalent. Service, 97 tests: created always true
+(2), always false (3), worked out before the save (1), the new run
+returned and not the kept one (3). Router, 109 tests: the scope check
+dropped (8), the 403 not raised (7), 201 and 200 swapped (7), the error
+of the model echoed (16), the byte cap dropped (1), the message in place
+of the reason code (20), the tenant taken from the lease id (4), the
+denied scope logged at debug level (1), the service built inside the
+handler (24), the fixed code renamed (18), the rate limit dropped (3), a
+rejection not caught (20), a rejection answered with 400 (20), the body
+text left out of the answer (1), the message in the log of a denied
+scope (1), the job id taken from the lease id (4), the lease id taken
+from the job id (2), the status passed on as 409 (1), the body passed on
+empty (3), only the last piece of the body kept (30), the body not tied
+to the scope with the parameters swapped (4). Schema: extra fields
+allowed (6), strict mode dropped (6), max_length dropped (2), the text
+limit raised to 960 (1), the byte cap lowered (2), raised by 512 (1) and
+by 512000 (1), the job id typed as text (5).
+
+Two stay alive as equivalent mutants. The scope check runs before the
+body is read for two reasons: the dependency of the body is tied to the
+scope check, and the scope parameter comes first in the handler.
+Dropping either one leaves all 109 tests passing, and dropping both
+turns 4 red. Neither is removed.
+
+A second run of breaks was made after the disconnect fix and the new
+tests, over 115 tests: body reading 6, route 53, request 37, canary 7,
+tenant 2, wiring 4, registry 4 and key sweep 2. It breaks the loop that
+reads the body. 8 breaks, all red, and one of them is the break of the
+last piece from the first run. The disconnect handler re-raising (3),
+the disconnect handler doing nothing (1), only the first piece kept (2),
+only the last piece kept (32), the cap checked after the loop (2), the
+cap tested on one piece and not on the sum (1), the cap made inclusive
+(1) and the refusal at the cap dropped (3). Together with the first run
+that is 42 distinct breaks, 40 red and 2 equivalent. Every file was
+restored byte for byte.
+
+New tests, 113: service 4, request 37, route 53, tenant 2, canary 7,
+wiring 4 and body reading 6. The registry and the key sweep gain no
+case. Their 6 tests pass with the new route.
+
+Not claimed: safe to expose.

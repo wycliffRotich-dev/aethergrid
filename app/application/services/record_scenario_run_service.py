@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from uuid import UUID, uuid4
 
 from app.domain.entities.event import Event
@@ -57,6 +58,20 @@ def expected_stale_renew_body(worker_id: WorkerId) -> str:
     )
 
 
+@dataclass(frozen=True, slots=True)
+class ScenarioRunRecording:
+    """
+    The result of one call to record (ADR 0114, slice 4, rule 1).
+
+    run is the record that is kept for the job. created is true exactly
+    when that record is the one this call built, so only one of two calls
+    at once reports it. Reading the repository before the save would race.
+    """
+
+    run: ScenarioRun
+    created: bool
+
+
 class RecordScenarioRunService:
     """
     Record one run of the lease scenario, read from rows (ADR 0114,
@@ -102,7 +117,7 @@ class RecordScenarioRunService:
         lease_id: UUID,
         stale_renew_status: int,
         stale_renew_body: str,
-    ) -> ScenarioRun:
+    ) -> ScenarioRunRecording:
         job = self._job_repository.get_by_id(job_id, tenant_id)
         if job is None:
             raise ScenarioRunRejected(Reason.NOT_FOUND)
@@ -190,7 +205,8 @@ class RecordScenarioRunService:
         self._scenario_run_repository.save(run)
 
         kept = self._scenario_run_repository.get_for_job(job.id, tenant_id)
-        return run if kept is None else kept
+        record = run if kept is None else kept
+        return ScenarioRunRecording(run=record, created=record.id == run.id)
 
     def _named_events(
         self,

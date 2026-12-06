@@ -43,6 +43,9 @@ from app.presentation.routers.jobs import (
 from app.presentation.routers.nodes import (
     router as nodes_router,
 )
+from app.presentation.routers.scenario_runs import (
+    router as scenario_runs_router,
+)
 from app.presentation.routers.workers import (
     router as workers_router,
 )
@@ -325,6 +328,9 @@ app.include_router(
 )
 app.include_router(
     api_keys_router,
+)
+app.include_router(
+    scenario_runs_router,
 )
 
 @app.get("/")

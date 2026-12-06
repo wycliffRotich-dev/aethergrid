@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -10,12 +11,21 @@ from app.domain.entities.node import utc_now
 from app.domain.entities.tenant import DEFAULT_TENANT_ID
 from app.domain.value_objects.node_id import NodeId
 from app.domain.value_objects.worker_id import WorkerId
+from app.infrastructure.repositories.in_memory_event_repository import (
+    InMemoryEventRepository,
+)
+from app.infrastructure.repositories.in_memory_lease_reclaim_repository import (
+    InMemoryLeaseReclaimRepository,
+)
 from app.presentation.api import app
 from app.presentation.auth import require_api_key
 from app.presentation.dependencies import (
+    _event_repository,
+    _lease_reclaim_repository,
     _lease_repository,
     _worker_repository,
     get_cluster_tick_service,
+    get_connection_pool,
     get_node_repository,
     get_reconciliation_loop,
 )
@@ -98,19 +108,65 @@ def age(seconds: float) -> None:
         _worker_repository.save(worker)
 
 
+def age_history(seconds: float) -> None:
+    """
+    Move every stored event and reclaim record back by the given seconds.
+
+    age() moves leases, nodes and workers only, so a run that waits leaves
+    its history on the real clock while its leases move back. Rows written
+    beside a lease must move with it, or the order that a real wait leaves is
+    lost (ADR 0114, slice 4). Refusal records are not moved: the scenario
+    writes its one refusal after its last wait.
+    """
+    pool = get_connection_pool()
+    if pool is not None:
+        with pool.connection() as conn:
+            conn.execute(
+                "UPDATE events "
+                "SET occurred_at = occurred_at - %(seconds)s * interval '1 second'",
+                {"seconds": float(seconds)},
+            )
+            conn.execute(
+                "UPDATE lease_reclaims SET "
+                "lease_acquired_at = lease_acquired_at - %(seconds)s * interval '1 second', "
+                "lease_expires_at = lease_expires_at - %(seconds)s * interval '1 second', "
+                "reclaimed_at = reclaimed_at - %(seconds)s * interval '1 second'",
+                {"seconds": float(seconds)},
+            )
+        return
+    assert isinstance(_event_repository, InMemoryEventRepository)
+    assert isinstance(_lease_reclaim_repository, InMemoryLeaseReclaimRepository)
+    delta = timedelta(seconds=seconds)
+    events = _event_repository._events
+    events[:] = [replace(event, occurred_at=event.occurred_at - delta) for event in events]
+    reclaims = _lease_reclaim_repository._records
+    for key, record in list(reclaims.items()):
+        reclaims[key] = replace(
+            record,
+            lease_acquired_at=record.lease_acquired_at - delta,
+            lease_expires_at=record.lease_expires_at - delta,
+            reclaimed_at=record.reclaimed_at - delta,
+        )
+
+
 class World:
     """
-    Virtual time for a run. sleep() ages every stored time by the seconds it
-    stands for, then runs one tick and one reconciliation pass, as the
-    background loop of the API would have done in that time.
+    Virtual time for a run. sleep() ages every stored lease, node and worker
+    time by the seconds it stands for, then runs one tick and one
+    reconciliation pass, as the background loop of the API would have done in
+    that time. With shift_history it also moves the stored events and reclaim
+    records, which a run that is recorded afterwards needs (ADR 0114, slice 4).
     """
 
-    def __init__(self) -> None:
+    def __init__(self, shift_history: bool = False) -> None:
         self.elapsed = 0.0
+        self._shift_history = shift_history
 
     def sleep(self, seconds: float) -> None:
         self.elapsed += seconds
         age(seconds)
+        if self._shift_history:
+            age_history(seconds)
         get_cluster_tick_service().execute()
         get_reconciliation_loop().execute()
 

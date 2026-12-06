@@ -115,6 +115,9 @@ from app.application.services.record_lease_reclaim_service import (
 from app.application.services.record_lease_refusal_service import (
     RecordLeaseRefusalService,
 )
+from app.application.services.record_scenario_run_service import (
+    RecordScenarioRunService,
+)
 from app.application.services.register_worker_service import (
     RegisterWorkerService,
 )
@@ -175,6 +178,9 @@ from app.domain.repositories.lease_repository import (
 from app.domain.repositories.node_repository import (
     NodeRepository,
 )
+from app.domain.repositories.scenario_run_repository import (
+    ScenarioRunRepository,
+)
 from app.domain.repositories.tenant_repository import (
     TenantRepository,
 )
@@ -217,6 +223,9 @@ from app.infrastructure.repositories.in_memory_lease_repository import (
 from app.infrastructure.repositories.in_memory_node_repository import (
     InMemoryNodeRepository,
 )
+from app.infrastructure.repositories.in_memory_scenario_run_repository import (
+    InMemoryScenarioRunRepository,
+)
 from app.infrastructure.repositories.in_memory_tenant_repository import (
     InMemoryTenantRepository,
 )
@@ -243,6 +252,9 @@ from app.infrastructure.repositories.postgres_lease_repository import (
 )
 from app.infrastructure.repositories.postgres_node_repository import (
     PostgresNodeRepository,
+)
+from app.infrastructure.repositories.postgres_scenario_run_repository import (
+    PostgresScenarioRunRepository,
 )
 from app.infrastructure.repositories.postgres_tenant_repository import (
     PostgresTenantRepository,
@@ -455,6 +467,13 @@ _lease_refusal_repository: LeaseRefusalRepository = (
 _record_lease_refusal_service = RecordLeaseRefusalService(
     lease_reclaim_repository=_lease_reclaim_repository,
     lease_refusal_repository=_lease_refusal_repository,
+)
+
+
+_scenario_run_repository: ScenarioRunRepository = (
+    PostgresScenarioRunRepository(_connection_pool)
+    if _connection_pool is not None
+    else InMemoryScenarioRunRepository()
 )
 
 
@@ -681,6 +700,23 @@ def get_create_job_service() -> CreateJobService:
     return CreateJobService(
         job_repository=_job_repository,
         record_job_events_service=_record_job_events_service,
+    )
+
+
+def get_record_scenario_run_service() -> RecordScenarioRunService:
+    """
+    Return RecordScenarioRunService (ADR 0114, slice 4, rule 6).
+
+    Built from the same module level repositories as the recorders and
+    the recovery paths, so it reads the rows those write.
+    """
+
+    return RecordScenarioRunService(
+        job_repository=_job_repository,
+        event_repository=_event_repository,
+        lease_reclaim_repository=_lease_reclaim_repository,
+        lease_refusal_repository=_lease_refusal_repository,
+        scenario_run_repository=_scenario_run_repository,
     )
 
 
