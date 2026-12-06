@@ -107,7 +107,10 @@ jobs:
           python -m pip install --require-hashes --only-binary=:all: -r requirements-dev.lock
           python -m pip install --no-deps --no-build-isolation -e .
       - name: Run SQLite tests
-        run: pytest -q tests/presentation tests/architecture tests/support tests/infrastructure/repositories
+        # The PostgreSQL contract tests refuse to run without a test
+        # database URL. The test job above runs them with a service
+        # container, so this lane leaves them out.
+        run: pytest -q --ignore-glob='*postgres*' tests/presentation tests/architecture tests/support tests/infrastructure/repositories
 
   frontend:
     runs-on: ubuntu-24.04
