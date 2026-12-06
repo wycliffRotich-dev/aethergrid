@@ -80,6 +80,38 @@ jobs:
       - name: Type check with mypy
         run: mypy
 
+  test-sqlite:
+    # Runs the suites that pass on the SQLite backend. The default
+    # image uses SQLite, and the PostgreSQL job above never exercises
+    # it. :memory: keeps the runner free of database files and passes
+    # the test database guard in tests/conftest.py.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    env:
+      NEUROMESH_STORAGE_BACKEND: sqlite
+      NEUROMESH_DB_PATH: ":memory:"
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install dependencies
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: -r requirements-build.lock
+          python -m pip install --require-hashes --only-binary=:all: -r requirements-dev.lock
+          python -m pip install --no-deps --no-build-isolation -e .
+      - name: Run SQLite tests
+        # The PostgreSQL contract tests refuse to run without a test
+        # database URL. The test job above runs them with a service
+        # container, so this lane leaves them out.
+        run: pytest -q --ignore-glob='*postgres*' tests/presentation tests/architecture tests/support tests/infrastructure/repositories
+
   frontend:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
