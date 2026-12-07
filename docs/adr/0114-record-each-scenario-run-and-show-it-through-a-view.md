@@ -907,3 +907,33 @@ PostgreSQL tests.
 
 Not claimed: that the lane was shown to fail on a break, or that it
 checks what needs a database file.
+
+2026-12-07. Four statements of the SQLite entry of 2026-12-06 are
+corrected below and left as written.
+
+Corrected. The SQLite entry says that no run was made on :memory:. CI
+has run on it since #593, with NEUROMESH_DB_PATH=:memory: on Python 3.11
+and 3.12. The checks of that lane were successful on the pull request.
+No pass count was read from their logs, and no run on :memory: was made
+by hand for that entry.
+
+Corrected. The SQLite entry gives the row count of the statement of save
+as the reason for the tenant conflicts that were refused for rows that
+had just been created. The code does raise a conflict when the row count
+is 0, and the conflicts were seen. The row count itself was not
+measured, so the reason is an inference.
+
+Corrected. The SQLite entry says that every failure began in a
+repository method and none in the test. The errors were recorded with
+the innermost function that raised them, and some began in code that the
+repositories call: the constructors of ids, entities and enums, and the
+JSON reader. What was checked is that none began in the code of the
+test.
+
+Corrected. The SQLite entry says that the flaky test was green on
+PostgreSQL in every run. The run of tests/presentation on PostgreSQL
+made for that entry passed, 823 tests, and it holds that test. Earlier
+runs of it on PostgreSQL were not repeated for the entry.
+
+Not claimed: that these four are the only lines of the entry that are
+out of date.
