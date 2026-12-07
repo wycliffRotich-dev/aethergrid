@@ -877,3 +877,33 @@ threads 1, reset 1, lease state 1 and age_history 1.
 
 Not claimed: that CI runs SQLite, which it does not, or that SQLite is
 fit for concurrent load.
+
+2026-12-07. CI runs the SQLite backend tests since #593, which was
+merged the day before. The entry of slice 4 and the SQLite entry are
+corrected below and left as written.
+
+Corrected. The entry of slice 4 and the SQLite entry say twice that CI
+runs PostgreSQL only, and the last line of the SQLite entry says that CI
+does not run SQLite. That held until #593. The test job of ci.yml still
+runs the suite against PostgreSQL, and a second job, test-sqlite, runs
+on SQLite. The lines stay as written.
+
+What the lane runs. test-sqlite in .github/workflows/ci.yml runs on
+Python 3.11 and 3.12 with NEUROMESH_STORAGE_BACKEND=sqlite and
+NEUROMESH_DB_PATH=:memory:, which the guard of tests/conftest.py
+accepts. It runs pytest on tests/presentation, tests/architecture,
+tests/support and tests/infrastructure/repositories, and leaves out
+every file with postgres in its name. The pull request of #593 showed 12
+checks, all successful. The two rows of this job took 33 seconds on 3.11
+and 43 seconds on 3.12.
+
+What it does not run. On :memory: there is no file, so the reads through
+a second connection in test_age_history.py and
+test_reset_repositories.py are skipped, and those two tests do not show
+a commit that was never made. The breaks of the commit of the reset and
+of age_history were killed on a file, locally, and CI does not repeat
+that. tests/application is not in the lane, and neither are the
+PostgreSQL tests.
+
+Not claimed: that the lane was shown to fail on a break, or that it
+checks what needs a database file.
