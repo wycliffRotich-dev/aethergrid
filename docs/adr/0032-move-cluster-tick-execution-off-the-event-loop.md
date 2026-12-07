@@ -120,3 +120,12 @@ repositories on one connection also got a row other than the one asked
 for. The lines above are left as written. The connection is serialized
 by one lock now, and the Progress entry of ADR 0114 that closes the race
 has the numbers.
+
+2026-12-07. The sqlite connection is run in CI since #593, which was
+merged the day before. The job test-sqlite runs the test of three
+repositories on one connection and the presentation tests, among them
+the test that failed on the shared connection, on SQLite under Python
+3.11 and 3.12, and the checks of that pull request were all successful.
+CI ran PostgreSQL only until then. The paragraph above is left as
+written, and the entry of ADR 0114 of the same date describes the lane
+and what it does not run.
