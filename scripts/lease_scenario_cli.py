@@ -4,19 +4,21 @@ The command line of the lease scenario driver (ADR 0113).
 setup makes the two standing nodes and their workers once and saves their ids.
 run reads them and plays one run. Every outside thing is an argument of main,
 so a test runs it with no network and no wait.
+record reads the result that run printed and sends four of its fields once.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
-from scripts.lease_scenario import Cluster, Get, Post, RunResult, Step, run_scenario
+from scripts.lease_scenario import Cluster, Get, Post, RunResult, Step, canonical_id, run_scenario
 from scripts.lease_scenario_io import (
     ClusterFileError,
     KeyFileError,
@@ -26,6 +28,12 @@ from scripts.lease_scenario_io import (
     result_to_json,
     save_cluster,
 )
+from scripts.lease_scenario_record import (
+    DamagedResultError,
+    FailedRunError,
+    extract_record_request,
+)
+from scripts.lease_scenario_record_io import ResultFileError, read_result_file
 
 Transport = Callable[[str, str], tuple[Post, Get]]
 
@@ -38,6 +46,9 @@ WAIT_INTERVAL_SECONDS = 5.0
 WAIT_LIMIT_SECONDS = 130.0
 
 LOOPBACK_MESSAGE = "the key is only sent to the loopback address"
+RECORD_PATH = "/scenario-runs"
+# A refusal code is printed only when it is a short word of this kind.
+CODE_PATTERN = re.compile(r"[a-z_]{1,64}")
 
 
 NODE_PAYLOADS: tuple[Mapping[str, object], ...] = (
@@ -54,13 +65,14 @@ def _made(post: Post, path: str, payload: Mapping[str, object]) -> str | None:
     if status == 201:
         try:
             parsed = json.loads(body)
-        except ValueError:
+        except (ValueError, RecursionError):
             parsed = None
         identifier = parsed.get("id") if isinstance(parsed, dict) else None
-    if not isinstance(identifier, str) or not identifier:
+    made = canonical_id(identifier)
+    if made is None:
         print(f"POST {path} was refused with status {status}", file=sys.stderr)
         return None
-    return identifier
+    return made
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
@@ -74,6 +86,10 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         command.add_argument("--base-url", required=True, help="http://127.0.0.1:<port>")
         command.add_argument("--key-file", required=True, help="file that holds the key")
         command.add_argument("--cluster-file", required=True, help="file for the ids")
+    record = commands.add_parser("record", help="record a saved run through the API")
+    record.add_argument("--base-url", required=True, help="http://127.0.0.1:<port>")
+    record.add_argument("--key-file", required=True, help="file that holds the key")
+    record.add_argument("--result-file", required=True, help="file that holds a run result")
     return parser.parse_args(argv)
 
 
@@ -123,7 +139,7 @@ def _node_b_state(get: Get, node_b: str) -> tuple[int, bool | None]:
         return status, None
     try:
         parsed = json.loads(body)
-    except ValueError:
+    except (ValueError, RecursionError):
         return status, None
     alive = parsed.get("is_alive") if isinstance(parsed, dict) else None
     return status, alive if isinstance(alive, bool) else None
@@ -182,6 +198,53 @@ def _connect(
         return None
 
 
+def _refusal_code(body: str) -> str | None:
+    # The body is text of the API. Only a short word of lowercase letters and
+    # underscores is ever printed from it. A body nested past the parser's
+    # limit raises RecursionError, which is not a ValueError.
+    try:
+        parsed = json.loads(body)
+    except (ValueError, RecursionError):
+        return None
+    detail = parsed.get("detail") if isinstance(parsed, dict) else None
+    if isinstance(detail, str) and CODE_PATTERN.fullmatch(detail):
+        return detail
+    return None
+
+
+def record(base_url: str, key: str, result_file: Path, transport: Transport | None) -> int:
+    # Every file and shape check comes before the connection, so a run that
+    # failed or a file that is damaged never reaches the network.
+    try:
+        request = extract_record_request(read_result_file(result_file))
+    except FailedRunError as error:
+        print(str(error), file=sys.stderr)
+        return EXIT_FAILED_RUN
+    except (ResultFileError, DamagedResultError) as error:
+        print(str(error), file=sys.stderr)
+        return EXIT_USAGE
+
+    connection = _connect(transport, base_url, key)
+    if connection is None:
+        return EXIT_USAGE
+
+    # One call, never retried. The route makes a repeat safe.
+    status, body = connection[0](RECORD_PATH, request.as_payload())
+    if status == 201:
+        print("the run is recorded")
+        return EXIT_OK
+    if status == 200:
+        print("the run was already recorded")
+        return EXIT_OK
+    if status == 422:
+        code = _refusal_code(body)
+        line = "the run was not recorded" if code is None else f"the run was not recorded: {code}"
+        print(line, file=sys.stderr)
+        return EXIT_FAILED_RUN
+    print(f"POST {RECORD_PATH} was refused with status {status}", file=sys.stderr)
+    return EXIT_FAILED_RUN
+
+
 def main(
     argv: Sequence[str] | None = None,
     *,
@@ -196,6 +259,9 @@ def main(
     except KeyFileError as error:
         print(str(error), file=sys.stderr)
         return EXIT_USAGE
+
+    if args.command == "record":
+        return record(args.base_url, key, Path(args.result_file), transport)
 
     if args.command == "setup":
         connection = _connect(transport, args.base_url, key)

@@ -286,7 +286,13 @@ def test_a_key_with_a_space_or_a_control_character_is_refused(
     assert "s3cret" not in str(raised.value)
 
 
-CLUSTER = Cluster(node_a="n-a", node_b="n-b", worker_a="w-a", worker_b="w-b")
+IDS = {
+    "node_a": "aaaaaaaa-0000-4000-8000-000000000001",
+    "node_b": "bbbbbbbb-0000-4000-8000-000000000002",
+    "worker_a": "cccccccc-0000-4000-8000-000000000003",
+    "worker_b": "dddddddd-0000-4000-8000-000000000004",
+}
+CLUSTER = Cluster(**IDS)
 
 
 def test_a_saved_cluster_loads_back_the_same(tmp_path: Path) -> None:
@@ -320,13 +326,18 @@ def test_a_cluster_file_that_is_not_json_is_refused(tmp_path: Path) -> None:
         load_cluster(path)
 
 
+def _cluster_text(**changes: object) -> str:
+    return json.dumps({**IDS, **changes})
+
+
+# Each case differs from a good cluster file in one thing only.
 WRONG_CLUSTERS = [
-    '{"node_a": "n-a", "node_b": "n-b", "worker_a": "w-a"}',
-    '{"node_a": "n-a", "node_b": "n-b", "worker_a": "w-a", "worker_b": 7}',
-    '{"node_a": "n-a", "node_b": "n-b", "worker_a": "w-a", "worker_b": ""}',
-    '["n-a", "n-b", "w-a", "w-b"]',
+    json.dumps({name: value for name, value in IDS.items() if name != "worker_b"}),
+    _cluster_text(worker_b=7),
+    _cluster_text(worker_b=""),
+    json.dumps(sorted(IDS)),
     "5",
-    '{"node_a": "n-a", "node_b": "n-b", "worker_a": "w-a", "worker_b": "w-b", "x": "y"}',
+    _cluster_text(x=IDS["node_a"]),
 ]
 
 
@@ -453,3 +464,22 @@ def test_a_key_file_that_cannot_be_read_is_refused(
         read_key_file(path)
 
     assert "s3cret" not in str(raised.value)
+
+
+@pytest.mark.parametrize("field", sorted(IDS))
+@pytest.mark.parametrize(
+    "write",
+    [
+        pytest.param(lambda good: "n-a", id="not a uuid"),
+        pytest.param(lambda good: "{" + good + "}", id="braces"),
+        pytest.param(lambda good: good.upper(), id="capitals"),
+    ],
+)
+def test_a_cluster_id_that_is_not_canonical_is_refused(
+    tmp_path: Path, field: str, write: Callable[[str], str]
+) -> None:
+    path = tmp_path / "cluster.json"
+    path.write_text(_cluster_text(**{field: write(IDS[field])}))
+
+    with pytest.raises(ClusterFileError, match="does not hold the four ids"):
+        load_cluster(path)

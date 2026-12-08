@@ -24,6 +24,10 @@ def _key_file(tmp_path: Path, mode: int = 0o600) -> Path:
     return path
 
 
+def _id(number: int) -> str:
+    return f"00000000-0000-4000-8000-{number:012d}"
+
+
 class FakeApi:
     def __init__(self, fail_at: int | None = None) -> None:
         self.calls: list[tuple[str, Mapping[str, object]]] = []
@@ -39,7 +43,7 @@ class FakeApi:
             self.calls.append((path, dict(payload)))
             if self.fail_at is not None and len(self.calls) == self.fail_at:
                 return 500, '{"detail": "boom"}'
-            return 201, json.dumps({"id": f"id-{len(self.calls)}"})
+            return 201, json.dumps({"id": _id(len(self.calls))})
 
         def get(path: str) -> tuple[int, str]:
             return 200, "{}"
@@ -65,8 +69,8 @@ def test_setup_makes_two_nodes_then_two_agent_workers(tmp_path: Path) -> None:
     assert api.calls == [
         ("/nodes", {"cpu_cores": 4, "memory_mib": 8192, "vram_mib": 0, "name": "scenario-a"}),
         ("/nodes", {"cpu_cores": 2, "memory_mib": 2048, "vram_mib": 0, "name": "scenario-b"}),
-        ("/workers", {"node_id": "id-1", "managed_by": "AGENT"}),
-        ("/workers", {"node_id": "id-2", "managed_by": "AGENT"}),
+        ("/workers", {"node_id": _id(1), "managed_by": "AGENT"}),
+        ("/workers", {"node_id": _id(2), "managed_by": "AGENT"}),
     ]
 
 
@@ -76,8 +80,8 @@ def test_setup_saves_the_four_ids(tmp_path: Path) -> None:
 
     cluster = load_cluster(tmp_path / "cluster.json")
 
-    assert (cluster.node_a, cluster.node_b) == ("id-1", "id-2")
-    assert (cluster.worker_a, cluster.worker_b) == ("id-3", "id-4")
+    assert (cluster.node_a, cluster.node_b) == (_id(1), _id(2))
+    assert (cluster.worker_a, cluster.worker_b) == (_id(3), _id(4))
 
 
 def test_setup_reads_the_key_from_the_file(tmp_path: Path) -> None:
@@ -221,7 +225,7 @@ BODIES_WITHOUT_AN_ID = [
 def test_a_status_other_than_201_stops_setup_even_when_the_body_has_an_id(
     tmp_path: Path, status: int, at: int
 ) -> None:
-    api = ScriptedApi((status, '{"id": "x"}'), at=at)
+    api = ScriptedApi((status, json.dumps({"id": _id(9)})), at=at)
 
     code = main(_setup_args(tmp_path), transport=api.transport)
 
@@ -289,7 +293,7 @@ def test_an_existing_cluster_file_is_reported_on_stderr_only(
 def test_a_refused_call_names_the_status_it_got(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], status: int
 ) -> None:
-    api = ScriptedApi((status, '{"id": "x"}'), at=2)
+    api = ScriptedApi((status, json.dumps({"id": _id(9)})), at=2)
 
     code = main(_setup_args(tmp_path), transport=api.transport)
 
@@ -391,3 +395,28 @@ def test_each_option_is_required_on_its_own(command: str, omitted: str) -> None:
         parse_args(argv)
 
     assert raised.value.code == 2
+
+
+def test_a_201_with_a_deeply_nested_body_is_a_refused_call(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    api = ScriptedApi((201, "[" * 100_000 + "]" * 100_000), at=1)
+
+    code = main(_setup_args(tmp_path), transport=api.transport)
+
+    captured = capsys.readouterr()
+    assert code == 1
+    assert len(api.calls) == 1
+    assert not (tmp_path / "cluster.json").exists()
+    assert captured.err == "POST /nodes was refused with status 201\n"
+
+
+@pytest.mark.parametrize("at", [1, 2, 3, 4])
+def test_a_201_with_an_id_that_is_not_canonical_stops_setup(tmp_path: Path, at: int) -> None:
+    api = ScriptedApi((201, '{"id": "not-a-uuid"}'), at=at)
+
+    code = main(_setup_args(tmp_path), transport=api.transport)
+
+    assert code == 1
+    assert len(api.calls) == at
+    assert not (tmp_path / "cluster.json").exists()

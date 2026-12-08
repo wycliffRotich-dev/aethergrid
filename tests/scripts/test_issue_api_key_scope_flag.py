@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.domain.value_objects.api_key_scope import JOBS_EXECUTE
+from app.domain.value_objects.api_key_scope import JOBS_EXECUTE, RUNS_RECORD
 from scripts.issue_api_key import parse_args
 
 
@@ -48,3 +48,16 @@ def test_missing_label_is_rejected() -> None:
         parse_args([])
 
     assert excinfo.value.code == 2
+
+
+def test_the_record_scope_alone_grants_exactly_that_scope() -> None:
+    args = parse_args(["recorder", "--scope", RUNS_RECORD])
+
+    assert args.scopes == frozenset({RUNS_RECORD})
+
+
+def test_the_record_key_can_be_issued_for_a_named_tenant() -> None:
+    args = parse_args(["recorder", "--scope", RUNS_RECORD, "--tenant", "acme"])
+
+    assert args.scopes == frozenset({RUNS_RECORD})
+    assert args.tenant_name == "acme"

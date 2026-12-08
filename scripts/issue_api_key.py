@@ -12,6 +12,7 @@ decision, not an oversight.
 Usage:
     python scripts/issue_api_key.py "ci-bootstrap"
     python scripts/issue_api_key.py "runner" --scope jobs:execute
+    python scripts/issue_api_key.py "recorder" --scope runs:record
     python scripts/issue_api_key.py "runner" --tenant acme
     python scripts/issue_api_key.py "runner" --tenant acme --create-tenant
 
@@ -27,6 +28,10 @@ A key is issued with no scopes unless --scope is given (ADR
 command, so grant it deliberately and only to keys that need
 it. Scopes can be granted here, with direct repository
 access, and never over HTTP.
+
+The runs:record scope is required to record a scenario run (ADR
+0114). The key that plays a run holds no scope, so the key that
+records one is issued separately and holds only this scope.
 
 A key issued here has no recorded issuer (ADR 0056): this
 script runs with direct repository access and no

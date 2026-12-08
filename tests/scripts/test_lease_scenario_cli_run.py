@@ -22,15 +22,19 @@ from scripts.lease_scenario_io import result_to_json, save_cluster
 BASE = "http://127.0.0.1:8000"
 KEY = "s3cret-key"
 STEP = "wait_for_node_b_to_go_quiet"
-CLUSTER = Cluster(node_a="na", node_b="nb", worker_a="wa", worker_b="wb")
+NA = "aaaaaaaa-0000-4000-8000-000000000001"
+NB = "bbbbbbbb-0000-4000-8000-000000000002"
+WA = "cccccccc-0000-4000-8000-000000000003"
+WB = "dddddddd-0000-4000-8000-000000000004"
+CLUSTER = Cluster(node_a=NA, node_b=NB, worker_a=WA, worker_b=WB)
 START = datetime(2026, 11, 30, 9, 0, 0, tzinfo=UTC)
 ALIVE = (200, '{"is_alive": true}')
 QUIET = (200, '{"is_alive": false}')
 BODY = "SECRET-BODY"
 
-BEAT_WORKER = "post /workers/wa/heartbeat"
-BEAT_NODE = "post /nodes/na/heartbeat"
-POLL = "get /nodes/nb"
+BEAT_WORKER = f"post /workers/{WA}/heartbeat"
+BEAT_NODE = f"post /nodes/{NA}/heartbeat"
+POLL = f"get /nodes/{NB}"
 SLEEP = "sleep 5.0"
 PLAY = "run_scenario"
 ROUND = [BEAT_WORKER, BEAT_NODE, POLL]
@@ -71,15 +75,15 @@ class Timeline:
         def post(path: str, payload: Mapping[str, object]) -> tuple[int, str]:
             self.events.append(f"post {path}")
             assert dict(payload) == {}
-            if path == "/workers/wa/heartbeat":
+            if path == f"/workers/{WA}/heartbeat":
                 return self._worker_heartbeat
-            if path == "/nodes/na/heartbeat":
+            if path == f"/nodes/{NA}/heartbeat":
                 return self._node_heartbeat
             raise AssertionError(f"unexpected post {path}")
 
         def get(path: str) -> tuple[int, str]:
             self.events.append(f"get {path}")
-            if path != "/nodes/nb":
+            if path != f"/nodes/{NB}":
                 raise AssertionError(f"unexpected get {path}")
             self.polls += 1
             return self._poll(self.polls)
@@ -527,3 +531,30 @@ def test_the_module_exits_with_the_code_main_returns(tmp_path: Path) -> None:
     assert done.returncode == 2
     assert done.stdout == ""
     assert done.stderr == "the key file cannot be read\n"
+
+
+def test_a_deeply_nested_node_answer_ends_the_wait_as_failed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    deep = "[" * 100_000 + "]" * 100_000
+    timeline = Timeline(lambda _: (200, deep))
+
+    code = main(_run_args(tmp_path), transport=timeline.transport, sleep=timeline.sleep, now=_now)
+
+    assert code == 1
+    assert timeline.events == ROUND
+    assert STEP in capsys.readouterr().out
+
+
+def test_a_deeply_nested_cluster_file_is_a_usage_error_before_any_call(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = _run_args(tmp_path)
+    (tmp_path / "cluster.json").write_text("[" * 512 + "]" * 512)
+    timeline = Timeline(lambda _: QUIET)
+
+    code = main(args, transport=timeline.transport, sleep=timeline.sleep, now=_now)
+
+    assert code == EXIT_USAGE
+    assert timeline.events == []
+    assert capsys.readouterr().err == "the cluster file does not hold the four ids\n"

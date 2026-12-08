@@ -1057,3 +1057,132 @@ comparison of the two lease ids or of the status in the command, because
 the service reads the rows and decides.
 
 Not claimed: safe to expose.
+
+2026-12-08. Slice 5 code: the record command, and answers checked where
+they are read. This entry says what the change built, how it was proven
+and what it got wrong on the way. It adds no migration, no view, no
+frontend change and no route change.
+
+What is built. scripts/lease_scenario_files.py holds read_capped and
+refuse_repeated_key, shared by the result reader and the cluster reader.
+scripts/lease_scenario_record_io.py reads the result file: it is opened
+without blocking and without following a link, its type is checked on
+the open descriptor so that only a regular file is read, and it is read
+up to MAX_RESULT_BYTES (16384) and one byte more. MAX_NESTING is 8. A
+repeated key, NaN and Infinity are refused as damage.
+scripts/lease_scenario_record.py extracts the four fields. The record
+subcommand makes one POST and never retries. The second key needs no new
+code. The driver now checks the answers where it reads them: the job id
+and the lease ids must be canonical UUID text, an expiry time needs a
+time zone and at most MAX_TIME_CHARS (32) characters, and a 409 body
+over MAX_REFUSAL_BODY_CHARS (512) fails the step. A failed step keeps at
+most MAX_FAILED_BODY_CHARS (512) characters of the answer. Deeply nested
+input no longer crashes the driver, setup or the wait. setup and
+load_cluster require canonical UUID ids, and load_cluster reads through
+read_capped with MAX_CLUSTER_BYTES (1024).
+
+Red before code. The reader and extractor tests failed on a missing
+module. The record command tests gave 39 failed and 3 passed before the
+command existed. The result cap pin failed as assert 65536 <= (8 *
+2960), 1 failed and 1 passed. The nesting tests, the nesting pin and the
+failed body tests failed only as an import error, and their behaviour
+was proven by mutants. The one-call test of rule 6 was written after
+mutant C04 survived, and C04, C04b and C04c prove it. The rule 8 tests
+passed on their first run by design, because no code was added. The
+shape tests were written against existing code and proven by mutants.
+The bounded answer tests gave 12 behaviour failures, then 5 failed and 2
+passed for the boundary tests. The CLI and cluster nesting tests gave 3
+failed with RecursionError. The cluster id tests passed on the old
+source (179), then 16 failed. The cluster reader tests gave 5 failed and
+1 passed. Its cap pin was written after the constant and is proven by
+mutants K01 and K02. The V12 test and the fixed K05 and K06 cases passed
+first and are proven by mutants.
+
+Cap decision. Rule 2 said the cap is the size of the largest result the
+driver can make plus a margin. What is pinned is a multiple of one
+measured passing result of 2960 bytes:
+test_the_cap_is_between_two_and_eight_times_a_passing_result allows 5920
+to 23680. The cap is 16384. A cap of 7056 was offered as an alternative
+and not chosen. The cluster reader is pinned the same way by
+test_the_cap_is_between_two_and_eight_times_a_saved_file.
+
+Corrected. Rule 2 said the cap is a size plus a margin. It is a multiple
+of a measured passing result, and the pin measures a passing result, not
+the largest one the driver can make. The working value 65536 was about
+22 times that result.
+
+Corrected. A failed step stored the raw answer without a limit, so a
+failed run could be refused as too large (exit 2) and never reach the
+failed run exit. The answer is now cut to 512 characters, shown by
+test_a_body_one_character_over_the_limit_is_cut_to_the_limit.
+
+Corrected. With the cap at 16384 the parser recursion limit could not be
+reached in the result reader on Python 3.12: the smallest failing depth
+was 9997 and the deepest depth that fits was 8188. The old test of 60007
+bytes failed after the cap change (1 failed, 618 passed). It is replaced
+by the reader's own count of MAX_NESTING, shown by
+test_the_deepest_nesting_that_fits_the_cap_is_refused_by_the_limit, and
+the RecursionError catch is removed from the reader. The parser of the
+422 detail keeps its catch, because the count of the reader does not
+apply to an answer, and a row of 100000 pins it in
+test_a_422_without_a_text_detail_prints_the_line_without_a_code.
+
+Corrected. The shape tests passed without reaching their guard, because
+the bad step lists lacked the two required steps. Mutants E07 and S02 to
+S05 survived and S06 was killed. The bad steps now sit in a list that
+passes otherwise, and all six are killed.
+
+Corrected. Rule 2 says run is not changed. This change does change run:
+the checks of answers, the handling of deep nesting and the cut of a
+failed body.
+
+Corrected. The job id, the lease ids and the expiry times were kept
+without a limit, and a passing refusal body had no limit, so an ok
+result could be one that record refuses as too large. They are bounded
+as listed above, and test_limit_a_refusal_body_of_513_characters_fails
+pins the refusal body.
+
+Corrected. A deeply nested input crashed _as_dict, the setup helper
+_made, _node_b_state and load_cluster. They are fixed, shown by
+test_a_201_with_a_deeply_nested_body_is_a_refused_call and
+test_a_deeply_nested_node_answer_ends_the_wait_as_failed. The catch
+first added to load_cluster was removed again, because a cap of 1024
+bytes allows at most 512 levels. Python 3.11 was not measured.
+
+Corrected. The cluster file accepted any non-empty text as an id.
+test_a_cluster_id_that_is_not_canonical_is_refused and
+test_a_201_with_an_id_that_is_not_canonical_stops_setup now require a
+UUID.
+
+Corrected. load_cluster read a 10 MB file whole, followed a link and
+blocked on a named pipe, and all three were probed. It now refuses each,
+and a repeated key, as shown by test_a_link_to_a_good_file_is_refused
+and test_a_named_pipe_with_no_writer_is_refused_without_blocking in the
+cluster reader test file.
+
+Corrected. Requiring UUIDs silently weakened status tests that used the
+id x: BAD_WITH_ID and the setup fakes. Real UUIDs restored them, and
+both status mutants are killed. The WRONG_CLUSTERS cases now differ from
+a good file in one thing each.
+
+Mutants. Run 1 had 53 mutants: 52 applied, 49 killed, and R04, C04 and
+E07 survived. Run 2 killed C04, C04b, C04c and C14. A shape run killed
+E07 and S02 to S06. A status run killed the driver and setup status
+mutants. Run 3 had 42 mutants and 39 were killed. F04, K05 and V12
+survived, and K05 and V12 were killed after test fixes. F04 reads one
+byte too many and is the old R04 in its new place. It is equivalent,
+because an oversized file is still refused and only the bytes read
+differ. On the final source C01 to C22 and D01 and D02 were run again.
+C14 and C15 did not apply at first, because their anchors matched more
+than once, and they were run again on longer anchors. All 24 are killed,
+and the source files matched their sha256 after each run.
+
+Measured. ruff reports nothing and mypy reports no issue in 304 files.
+tests/presentation, tests/application, tests/scripts, tests/architecture
+and tests/support gave 2130 passed in 181.63 s on Postgres. The four new
+presentation files gave 39 passed on SQLite and 39 on memory.
+
+Not claimed. Safe to expose. That the F, K and V mutants of run 3 were
+run again on the final source: only K05, K06 and V12 were checked after
+the last test edit. That the nesting limit of the cluster reader holds
+on Python 3.11.

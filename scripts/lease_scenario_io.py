@@ -16,8 +16,17 @@ from http.client import HTTPException, HTTPMessage
 from pathlib import Path
 from typing import IO
 
-from scripts.lease_scenario import Cluster, Get, Post, RunResult
+from scripts.lease_scenario import Cluster, Get, Post, RunResult, canonical_id
+from scripts.lease_scenario_files import (
+    FileTooLargeError,
+    NotRegularFileError,
+    read_capped,
+    refuse_repeated_key,
+)
 from scripts.upgrade_rehearsal import loopback_base
+
+# A saved cluster file is a few hundred bytes. A test pins the cap to a multiple.
+MAX_CLUSTER_BYTES = 1024
 
 
 class KeyFileError(Exception):
@@ -149,7 +158,14 @@ def save_cluster(path: Path, cluster: Cluster) -> None:
 
 def load_cluster(path: Path) -> Cluster:
     try:
-        parsed = json.loads(path.read_text(encoding="utf-8"))
+        parsed = json.loads(
+            read_capped(path, MAX_CLUSTER_BYTES).decode("utf-8"),
+            object_pairs_hook=refuse_repeated_key,
+        )
+    except NotRegularFileError:
+        raise ClusterFileError("the cluster file is not a regular file") from None
+    except FileTooLargeError:
+        raise ClusterFileError("the cluster file is too large") from None
     except (OSError, ValueError) as error:
         raise ClusterFileError(
             f"the cluster file cannot be read: {type(error).__name__}"
@@ -158,7 +174,7 @@ def load_cluster(path: Path) -> Cluster:
     if (
         not isinstance(parsed, dict)
         or set(parsed) != fields
-        or not all(isinstance(value, str) and value for value in parsed.values())
+        or not all(canonical_id(value) is not None for value in parsed.values())
     ):
         raise ClusterFileError("the cluster file does not hold the four ids")
     return Cluster(
