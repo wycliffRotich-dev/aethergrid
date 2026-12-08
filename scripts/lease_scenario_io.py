@@ -9,13 +9,11 @@ the one time setup. The result of a run is written as JSON.
 from __future__ import annotations
 
 import json
-import urllib.error
 import urllib.request
 from collections.abc import Mapping
-from http.client import HTTPException, HTTPMessage
 from pathlib import Path
-from typing import IO
 
+from scripts.bounded_http import send
 from scripts.lease_scenario import Cluster, Get, Post, RunResult, canonical_id
 from scripts.lease_scenario_files import (
     FileTooLargeError,
@@ -30,6 +28,8 @@ from scripts.upgrade_rehearsal import loopback_base
 MAX_CLUSTER_BYTES = 1024
 # A key is 43 characters and a line end. A test pins the cap to a multiple.
 MAX_KEY_BYTES = 128
+# The largest answer of a scenario run is under 1 KiB. A test pins the cap to a multiple.
+MAX_ANSWER_BYTES = 4096
 
 
 class KeyFileError(Exception):
@@ -65,61 +65,20 @@ def read_key_file(path: Path) -> str:
     return value
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    """A redirect is an answer like any other. It is never followed."""
-
-    def redirect_request(
-        self,
-        req: urllib.request.Request,
-        fp: IO[bytes],
-        code: int,
-        msg: str,
-        headers: HTTPMessage,
-        newurl: str,
-    ) -> urllib.request.Request | None:
-        return None
-
-
-_TRANSPORT_FAILURES = (OSError, ValueError, HTTPException)
-
-
-def _failure(error: Exception) -> tuple[int, str]:
-    # Only the class name goes into the text. The message of an error from
-    # the HTTP library can hold a header value, and the key is one.
-    return 0, f"transport error: {type(error).__name__}"
-
-
-def _send(
-    opener: urllib.request.OpenerDirector,
-    request: urllib.request.Request,
-    timeout: float,
-) -> tuple[int, str]:
-    try:
-        with opener.open(request, timeout=timeout) as response:
-            return int(response.status), response.read().decode("utf-8")
-    except urllib.error.HTTPError as error:
-        try:
-            with error:
-                return error.code, error.read().decode("utf-8")
-        except _TRANSPORT_FAILURES as inner:
-            return _failure(inner)
-    except _TRANSPORT_FAILURES as error:
-        return _failure(error)
-
-
 def make_transport(
-    base_url: str, key: str, *, timeout: float = 10.0
+    base_url: str, key: str, *, timeout: float = 10.0, total_timeout: float = 10.0
 ) -> tuple[Post, Get]:
     """
-    A post and a get that send the key only to the loopback address. A
-    redirect is not followed, no proxy is used, and a failure to reach the
-    API is the status 0 with a fixed text, never an exception.
+    A post and a get that send the key only to the loopback address. A redirect is not
+    followed, no proxy is used, the size of an answer and the time of an exchange are
+    bounded, and a failure to reach the API is the status 0 with a fixed text, never an
+    exception.
     """
     base = loopback_base(base_url)
-    opener = urllib.request.build_opener(
-        urllib.request.ProxyHandler({}), _NoRedirect()
-    )
     headers = {"Authorization": f"Bearer {key}"}
+
+    def exchange(request: urllib.request.Request) -> tuple[int, str]:
+        return send(request, timeout=timeout, total_timeout=total_timeout, cap=MAX_ANSWER_BYTES)
 
     def post(path: str, payload: Mapping[str, object]) -> tuple[int, str]:
         request = urllib.request.Request(
@@ -128,11 +87,11 @@ def make_transport(
             headers={**headers, "Content-Type": "application/json"},
             method="POST",
         )
-        return _send(opener, request, timeout)
+        return exchange(request)
 
     def get(path: str) -> tuple[int, str]:
         request = urllib.request.Request(base + path, headers=headers, method="GET")
-        return _send(opener, request, timeout)
+        return exchange(request)
 
     return post, get
 

@@ -1186,3 +1186,57 @@ Not claimed. Safe to expose. That the F, K and V mutants of run 3 were
 run again on the final source: only K05, K06 and V12 were checked after
 the last test edit. That the nesting limit of the cluster reader holds
 on Python 3.11.
+
+2026-12-08. The transport of the lease scenario bounds each exchange.
+
+Built. scripts/bounded_http.py holds one exchange, and make_transport
+in scripts/lease_scenario_io.py sends every post and get through it. The
+host must be an IP address, so no name is looked up. A redirect is not
+followed and no proxy is used. Connecting, writing the request and
+reading the answer share one total time of 10 s, and one socket
+operation waits at most 10 s. At most MAX_ANSWER_BYTES (4096) of an
+answer are read. An answer shorter than its declared length, or with
+neither a length nor chunking, is refused. Each failure is the status 0
+with the name of the error class and nothing else.
+
+Limits. The largest answer of a run measured 736 bytes, and a test pins
+the cap between two and eight times that size. The total time is not a
+multiple of a measurement. The slowest answer measured in the test
+client took 0.155 s, and 10 s leaves room for a slow start.
+
+Corrected. The key file was read without a check of its type, without a
+cap and without a refusal of links. This was fixed in #602.
+
+Corrected. The transport read an answer without a cap and without a
+total time, and it took an answer with neither a length nor chunking as
+whole. Both are fixed here, shown by
+test_an_answer_over_the_cap_is_a_status_of_zero,
+test_an_answer_is_cut_off_by_the_total_time and
+test_an_answer_ended_only_by_the_close_of_the_connection_is_a_status_of_zero.
+
+Red before code. The tests of the header lines, the request write, the
+other schemes, a short answer, an answer without a length, the connect
+and a host name failed before their code. The six new tests of the
+transport gave 6 failed and 62 passed. The test of one operation during
+connect and the test of the handlers of the opener passed first and are
+proven by mutants.
+
+Mutants. A first run on the module had 54 mutants and 51 were killed.
+H32 survived because connect sets its own timeout, and the unused
+argument was removed. H34 and H35 survived until a test pinned the
+handlers of the opener. The run on the final module had 53 mutants and
+all were killed, 50 by a failing test and 3 by a hang. A run on the
+transport had 12 mutants and T06 survived, because its test could not
+tell the total time from the time of one operation. After the test was
+changed all 12 were killed. The source files matched their sha256 after
+the runs.
+
+Measured. setup, run and record were played through the command line
+against a uvicorn server on a new PostgreSQL database: 78 answers with
+the statuses 200, 201 and 409, the largest 736 bytes, and no transport
+failure. ruff reports nothing and mypy reports no issue in 307 files.
+The lease scenario tests gave 393 passed on Postgres.
+tests/presentation, tests/application, tests/scripts, tests/architecture
+and tests/support gave 2178 passed in 208.70 s on Postgres.
+
+Not claimed. Safe to expose. That the mutants were run on Python 3.11.
