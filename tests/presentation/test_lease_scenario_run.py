@@ -215,7 +215,7 @@ def test_a_run_fails_at_the_start_check_when_node_a_is_not_alive() -> None:
 # and every later call to the same path.
 OK_EMPTY = (200, "{}")
 BAD = (500, "{}")
-BAD_WITH_ID = (500, '{"id": "x"}')
+BAD_WITH_ID = (500, '{"id": "00000000-0000-4000-8000-000000000009"}')
 BAD_RUNNING = (500, '{"running_job": {"status": "RUNNING"}}')
 CREATED_WITHOUT_ID = (201, "{}")
 
