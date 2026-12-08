@@ -937,3 +937,123 @@ runs of it on PostgreSQL were not repeated for the entry.
 
 Not claimed: that these four are the only lines of the entry that are
 out of date.
+
+2026-12-08. Slice 5 decisions: the record command of the driver and the
+second key are made exact before any code is written. Nothing is built
+by this entry.
+
+Read before writing. run prints its result as JSON on standard output
+and exits 0 for a run that passed and 1 for one that failed. It has no
+option that saves the result, and decision 7 of ADR 0113 left storing it
+to a later ADR. In a run that passed, the step job_created holds job_id,
+the step worker_a_takes_job holds lease_id, and the step
+stale_renew_refused holds status, body and lease_id. In a run that
+failed at that last step it holds status and body and no lease_id, and
+in a run that failed earlier it is not there. make_transport sends the
+key only to the address that loopback_base accepts, follows no redirect,
+uses no proxy and turns a failure to reach the API into the status 0.
+read_key_file holds the rules for a key file. scripts/issue_api_key.py
+already takes --scope with runs:record. The route answers 422 with the
+reason code of a rejection, or invalid_request when it refused the
+request.
+
+The rules of slice 5.
+1. The command. record takes --base-url, --key-file and --result-file,
+   and all three are required. It reads the key file, then the result
+   file, and only then connects, so a bad key file or a bad result file
+   makes no call. An address that is not the loopback address ends the
+   command with exit 2 before any call, as it does for run. The key goes
+   through make_transport and nowhere else.
+2. The result file. run is not changed. Its standard output is the
+   result, and the operator saves it by redirection. The file is opened
+   without blocking and its type is checked on the open descriptor, so a
+   named pipe or a device is refused and cannot hold the command. A
+   regular file is read up to a cap and one byte more, and a larger file
+   is refused. The cap is set in the code slice from the size of the
+   largest result the driver can make, and a test pins it between that
+   size and that size plus a margin, as slice 4 pinned
+   MAX_REQUEST_BYTES. The text must be UTF-8 and JSON. A repeated key in
+   an object, NaN, Infinity and a nesting deeper than the parser allows
+   are refused as damage and are never a crash.
+3. The shape. The top level is an object with exactly ok, failed_step
+   and steps, as result_to_json writes it. ok is a boolean, steps is a
+   list, and each step is an object with exactly name, at and detail,
+   where name is text and detail is an object. The time of a step is not
+   read. When ok is true failed_step is null, and when ok is false
+   failed_step is text. Anything else is a damaged file: a fixed line on
+   standard error, exit 2 and no call.
+4. A failed run. When ok is false the command calls no route, prints a
+   fixed line on standard error and exits 1. This comes after the check
+   of the shape and before anything is read from the steps, so a failed
+   result, which may lack the step stale_renew_refused or its lease_id,
+   is never taken for a damaged one.
+5. What is sent. Exactly four fields. job_id is the job_id of the step
+   job_created. lease_id, stale_renew_status and stale_renew_body are
+   the lease_id, the status and the body of the step
+   stale_renew_refused. Each of the two steps must be there exactly
+   once. Only the named fields of a step are read, so a field that the
+   driver adds to a step later changes nothing. Both ids must be text
+   that parses as a UUID, and they are sent in canonical form, so what
+   is sent is what was parsed and not what the file held. The status
+   must be a whole number and not a boolean, and the body must be text.
+   Nothing else of the file is sent. The command does not compare the
+   lease_id of that step with the one of worker_a_takes_job and does not
+   check the status against 409: the service reads the rows and decides,
+   and a doctored file can only make a call that it refuses.
+6. The call. One POST to /scenario-runs through the transport, never
+   retried. A repeat is safe, because the service answers it from the
+   record it keeps, so the operator may run the command again.
+7. What it prints. Every end has one line, and no line holds a value
+   from the file, the key or the address. 201 prints "the run is
+   recorded" on standard output and exits 0. 200 prints "the run was
+   already recorded" on standard output and exits 0. 422 prints "the run
+   was not recorded", then a colon, a space and the detail of the
+   answer, on standard error and exits 1. The detail is used only when
+   it is text of at most 64 lowercase letters and underscores, which is
+   what the reason codes and invalid_request are. Otherwise the line has
+   no code. Any other status, 0 included, prints the line that setup
+   prints for a refused call, which names the path and the status, and
+   exits 1. Nothing of the body of an answer is read except the detail
+   of a 422.
+8. The second key. No script or option is added.
+   scripts/issue_api_key.py takes --scope runs:record and --tenant
+   today. The key of the record command holds runs:record and nothing
+   else. The run key of ADR 0113 holds no scope, so the route answers it
+   with 403. A test of slice 4 shows that a key without runs:record
+   gets 403 for any body, and a test of this slice issues the two keys
+   as the script does and shows the scopes of each. The record command
+   cannot tell which key it was given. The route decides by scope.
+
+Tests, written first and seen failing for the right reason. For the
+result file: a missing file, a directory, a named pipe with no writer,
+which must be refused without blocking, a file one byte over the cap,
+bytes that are not UTF-8, text that is not JSON, NaN, a repeated key, a
+nesting deeper than the parser allows, and every departure from the
+shape of rule 3. For the extraction: each of the two steps missing and
+repeated, an id that is not a UUID, an id written in capitals or with
+braces and sent in canonical form, a status that is a boolean, text or a
+float, and a body that is not text. For the failed run: no call at all,
+shown by a post that raises. For the order: the key file before the
+result file, and the result file before the connection. For the call:
+one POST to /scenario-runs with exactly the four fields. For the output:
+each status of rule 7, a 422 whose detail holds a canary, capitals or
+more than 64 characters, and a canary in the file, the answer and the
+key that must appear in no printed line. One test runs a whole scenario
+in process through the real routes, writes the result with
+result_to_json, runs the command on it and requires 201 and then 200, so
+the output of run and the input of record cannot drift apart. The flag
+test of issue_api_key gains the case that runs:record is granted alone.
+
+Alternatives considered. A --result-file option on run that writes the
+result was left out: it adds a write path to a command that writes
+nothing, and a redirected output is checked as strictly as a written
+file. Reading the result from standard input was left out because a
+terminal would hold the command, and the key and the cluster already
+come from files.
+
+Deliberately not done. The public view (slice 6), the log panel (slice
+7), a deployment address for the key, a retry inside the command, and a
+comparison of the two lease ids or of the status in the command, because
+the service reads the rows and decides.
+
+Not claimed: safe to expose.
