@@ -20,6 +20,7 @@ from scripts.lease_scenario import Cluster, Get, Post, RunResult, canonical_id
 from scripts.lease_scenario_files import (
     FileTooLargeError,
     NotRegularFileError,
+    UnsafeModeError,
     read_capped,
     refuse_repeated_key,
 )
@@ -27,6 +28,8 @@ from scripts.upgrade_rehearsal import loopback_base
 
 # A saved cluster file is a few hundred bytes. A test pins the cap to a multiple.
 MAX_CLUSTER_BYTES = 1024
+# A key is 43 characters and a line end. A test pins the cap to a multiple.
+MAX_KEY_BYTES = 128
 
 
 class KeyFileError(Exception):
@@ -39,13 +42,15 @@ class ClusterFileError(Exception):
 
 def read_key_file(path: Path) -> str:
     try:
-        mode = path.stat().st_mode
-    except OSError:
-        raise KeyFileError("the key file cannot be read") from None
-    if mode & 0o077:
-        raise KeyFileError("the key file can be read by others, set its mode to 600")
-    try:
-        raw = path.read_bytes()
+        raw = read_capped(path, MAX_KEY_BYTES, forbidden_mode=0o077)
+    except UnsafeModeError:
+        raise KeyFileError(
+            "the key file can be read by others, set its mode to 600"
+        ) from None
+    except NotRegularFileError:
+        raise KeyFileError("the key file is not a regular file") from None
+    except FileTooLargeError:
+        raise KeyFileError("the key file is too large") from None
     except OSError:
         raise KeyFileError("the key file cannot be read") from None
     try:
