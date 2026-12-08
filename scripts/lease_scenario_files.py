@@ -21,11 +21,22 @@ class FileTooLargeError(Exception):
     """The file holds more bytes than its cap."""
 
 
-def read_capped(path: Path, cap: int) -> bytes:
+class UnsafeModeError(Exception):
+    """The file has a permission bit set that was forbidden."""
+
+
+def read_capped(path: Path, cap: int, *, forbidden_mode: int = 0) -> bytes:
+    """
+    The bytes of the file, at most cap. A file with any bit of forbidden_mode set
+    is refused on the open descriptor, before a byte is read.
+    """
     descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
     try:
-        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+        status = os.fstat(descriptor)
+        if not stat.S_ISREG(status.st_mode):
             raise NotRegularFileError
+        if status.st_mode & forbidden_mode:
+            raise UnsafeModeError
         with os.fdopen(descriptor, "rb", closefd=False) as handle:
             raw = handle.read(cap + 1)
     finally:

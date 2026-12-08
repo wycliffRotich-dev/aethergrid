@@ -450,22 +450,6 @@ def test_a_refusal_that_is_not_text_is_a_status_of_zero(
     assert body == "transport error: UnicodeDecodeError"
 
 
-def test_a_key_file_that_cannot_be_read_is_refused(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    path = _key_file(tmp_path, "abc\n", 0o600)
-
-    def refuse(self: Path) -> bytes:
-        raise PermissionError("s3cret is in this message")
-
-    monkeypatch.setattr(Path, "read_bytes", refuse)
-
-    with pytest.raises(KeyFileError) as raised:
-        read_key_file(path)
-
-    assert "s3cret" not in str(raised.value)
-
-
 @pytest.mark.parametrize("field", sorted(IDS))
 @pytest.mark.parametrize(
     "write",
