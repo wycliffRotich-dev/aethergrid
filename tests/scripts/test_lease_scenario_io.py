@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from scripts import lease_scenario_io
 from scripts.lease_scenario import Cluster, RunResult, Step
 from scripts.lease_scenario_io import (
     ClusterFileError,
@@ -467,3 +468,65 @@ def test_a_cluster_id_that_is_not_canonical_is_refused(
 
     with pytest.raises(ClusterFileError, match="does not hold the four ids"):
         load_cluster(path)
+
+
+# The largest answer measured in the scenario runs, in bytes.
+LARGEST_ANSWER_BYTES = 736
+
+
+def test_the_cap_of_an_answer_is_a_small_multiple_of_the_largest_one() -> None:
+    cap = lease_scenario_io.MAX_ANSWER_BYTES
+
+    assert 2 * LARGEST_ANSWER_BYTES <= cap <= 8 * LARGEST_ANSWER_BYTES
+
+
+def test_an_answer_of_exactly_the_cap_is_returned(
+    start_server: Callable[[], _Server],
+) -> None:
+    server = start_server()
+    server.reply = b"x" * lease_scenario_io.MAX_ANSWER_BYTES
+    _post, get = make_transport(_base(server), "k3y")
+
+    assert get("/nodes") == (200, server.reply.decode("ascii"))
+
+
+@pytest.mark.parametrize("status", [200, 500])
+def test_an_answer_over_the_cap_is_a_status_of_zero(
+    start_server: Callable[[], _Server], status: int
+) -> None:
+    server = start_server()
+    server.status = status
+    server.reply = b"x" * (lease_scenario_io.MAX_ANSWER_BYTES + 1)
+    post, get = make_transport(_base(server), "k3y")
+
+    for answer in (post("/nodes", {}), get("/nodes")):
+        assert answer == (0, "transport error: ResponseTooLargeError")
+
+
+def test_an_answer_is_cut_off_by_the_total_time(
+    start_server: Callable[[], _Server],
+) -> None:
+    server = start_server()
+    server.delay = 1.5
+    post, get = make_transport(_base(server), "k3y", timeout=5.0, total_timeout=0.3)
+
+    for answer in (post("/nodes", {}), get("/nodes")):
+        assert answer == (0, "transport error: ResponseTooSlowError")
+
+
+def test_the_post_and_the_get_are_sent_with_the_pinned_limits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    limits: list[dict[str, float]] = []
+
+    def fake(request: object, **options: float) -> tuple[int, str]:
+        limits.append(options)
+        return 200, "{}"
+
+    monkeypatch.setattr(lease_scenario_io, "send", fake)
+    post, get = make_transport("http://127.0.0.1:8000", "k3y")
+
+    post("/nodes", {})
+    get("/nodes")
+
+    assert limits == [{"timeout": 10.0, "total_timeout": 10.0, "cap": 4096}] * 2
