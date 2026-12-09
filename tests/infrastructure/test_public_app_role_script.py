@@ -54,6 +54,9 @@ BASE_TABLES = [
     "tenants",
     "api_keys",
     "public_demo_scope",
+    "lease_reclaims",
+    "lease_refusals",
+    "scenario_runs",
 ]
 
 
@@ -76,7 +79,7 @@ def db(test_database_url: str) -> Iterator[Db]:
 
 
 def _migrated(db: Db) -> str:
-    versions = [m for m in load_migrations(MIGRATIONS_DIR) if m.version <= 10]
+    versions = [m for m in load_migrations(MIGRATIONS_DIR) if m.version <= 13]
     from app.infrastructure.migrations.runner import apply_migrations
 
     apply_migrations(
@@ -188,7 +191,7 @@ def test_the_script_sets_the_connection_limit_and_the_statement_timeout(
     assert f"statement_timeout={STATEMENT_TIMEOUT}" in settings[0]
 
 
-def test_the_script_gives_the_role_the_seven_views_and_schema_usage_only(
+def test_the_script_gives_the_role_the_eight_views_and_schema_usage_only(
     db: Db, tmp_path: Path
 ) -> None:
     schema = _migrated(db)
@@ -211,7 +214,8 @@ def test_the_role_cannot_read_a_base_table(
 ) -> None:
     schema = _migrated(db)
     _grant_group_role(db, schema)
-    _run_script(db, schema, tmp_path)
+    done = _run_script(db, schema, tmp_path)
+    assert done.returncode == 0, done.stderr
 
     row = db.conn.execute(
         "SELECT has_table_privilege(%s::name, %s::text, 'SELECT')",
@@ -299,10 +303,10 @@ def test_the_script_refuses_at_version_seven_and_names_the_new_views(
 
     assert done.returncode != 0
     assert (
-        "missing view(s) public_lease_reclaims, public_lease_refusals"
+        "missing view(s) public_lease_reclaims, public_lease_refusals, public_scenario_runs"
         in done.stderr
     )
-    assert "Run the migrations up to 0010 first." in done.stderr
+    assert "Run the migrations up to 0013 first." in done.stderr
 
 
 @pytest.mark.parametrize(("power", "column"), POWERS)
@@ -339,7 +343,7 @@ def test_the_script_refuses_an_existing_role_with_a_privilege_on_another_table(
     assert done.returncode != 0
     assert "tenants" in done.stderr
     assert (
-        "The role may hold SELECT on the seven public views only. "
+        "The role may hold SELECT on the eight public views only. "
         "Revoke the others, then run this again."
         in done.stderr
     )

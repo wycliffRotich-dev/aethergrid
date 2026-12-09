@@ -56,6 +56,9 @@ EXPECTED_CHECKSUMS = {
     "0012_tie_a_refusal_to_the_worker_of_its_reclaim.sql": (
         "07692b46fc74eec3c52176a24e37f9005610793fd2c7befa0c4c815faf958754"
     ),
+    "0013_create_the_public_scenario_runs_view.sql": (
+        "c9f57e0aa716884d61047f7e856cfa86d54d17c19a44748cf00640550308d742"
+    ),
 }
 
 

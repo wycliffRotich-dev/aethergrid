@@ -1344,3 +1344,28 @@ in 187.90 s on Postgres with 3.12.3.
 
 Not claimed. Safe to expose. The size in bytes of each answer of the
 old release. The real runs show that none was refused.
+
+2026-12-09. Slice 6, the view: migration 0013 creates public_scenario_runs. It names
+fifteen columns of scenario_runs one by one, leaves out tenant_id, runs with the rights of
+its owner, is security_barrier and joins public_demo_scope on tenant_id. It grants nothing.
+scripts/grant_public_read.sql and scripts/create_public_app_role.sql name eight views and
+ask for migrations up to 0013, and ADR 0098 and ADR 0099 carry entries for it. The read
+port, the reader and the route are not part of this change.
+
+Tests. tests/infrastructure/test_public_scenario_run_view_migration.py has 14 tests: the
+exact columns in order, no tenant and no private column, security_barrier and not
+security_invoker, no grant from the migration, an empty scope shows no rows, only the scoped
+tenant shows, the row equals the row of its table, the role cannot read the base table even
+with the view, and the role cannot write through the view. The
+checksum of the migration is pinned in test_applied_migrations_are_frozen.py.
+
+Mutants. Four breaks of the migration each turned tests red: the join left out, column values
+swapped, security_barrier removed, and tenant_id exposed through the view. The migration was
+restored and its checksum test passed afterwards.
+
+Measured. ruff reports nothing and mypy reports no issue in 308 files. The 12 test files that
+use the public views gave 433 passed in 800.48 s on Postgres, and tests/architecture gave 60
+passed with the memory backend.
+
+Not claimed. Safe to expose. That the page can say anything about a run: a test of a view
+shows which columns are public, not what a page will show.
