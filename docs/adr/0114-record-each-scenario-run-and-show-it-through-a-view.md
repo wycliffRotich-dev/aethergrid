@@ -1240,3 +1240,107 @@ tests/presentation, tests/application, tests/scripts, tests/architecture
 and tests/support gave 2178 passed in 208.70 s on Postgres.
 
 Not claimed. Safe to expose. That the mutants were run on Python 3.11.
+
+2026-12-09. The transport of the upgrade rehearsal bounds each exchange.
+
+Built. http_post and http_get in scripts/upgrade_rehearsal.py send every
+request through the bounded exchange of scripts/bounded_http.py. The
+rehearsal is run by its own path, where scripts is not a package, so it
+loads bounded_http.py from the file next to it by its resolved path and
+looks up no name on sys.path. A module of the same name beside the
+script, or beside a link to it, never receives a request or the key in
+it. The check for the loopback address still comes first. A redirect is
+not followed and no proxy is used. Connecting, writing the request and
+reading the answer share one total time of 10 s, one socket operation
+waits at most 10 s, and at most MAX_ANSWER_BYTES (2048) of an answer
+are read. An answer shorter than its declared length, an answer with
+neither a length nor chunking, and an answer that is not text are
+refused. Each failure is the status 0 with the name of the error class
+and nothing else. An answer too deeply nested to parse counts as an
+answer without an id when a created row is read, and as a body that is
+not JSON when the seeded rows are read back.
+
+Limits. The largest answer of the calls the rehearsal makes, measured
+against the current API, was 459 bytes, and a test pins the cap between
+two and eight times that size. 2048 is 4.5 times it. The total time is
+the one the lease scenario transport uses.
+
+Corrected. http_post and http_get sent each request with urlopen. A
+probe against a local server, run on main at 44c0659, showed what that
+did. A 1 MB answer was read whole. A 302 was followed, and the target of
+the redirect received the Authorization header. An answer of 24 bytes
+sent over 11.5 s came back whole as a 200, so no total time applied.
+The new tests also showed that a proxy named in the environment was
+used, that a refused connection raised URLError, and that an answer
+with neither a length nor chunking came back as a 200. All of this is
+fixed here, shown by
+test_a_redirect_is_not_followed_and_the_key_goes_nowhere_else,
+test_the_key_does_not_go_through_a_proxy,
+test_a_refused_connection_is_a_status_of_zero_and_never_shows_the_key,
+test_an_answer_over_the_cap_is_a_status_of_zero,
+test_an_answer_is_cut_off_by_the_total_time and
+test_an_answer_with_neither_a_length_nor_chunking_is_a_status_of_zero.
+
+Red before code. The first 15 tests of
+tests/scripts/test_upgrade_rehearsal_bounded_transport.py gave 13 failed
+and 2 passed against the old functions. The tests of the cap, the total
+time and the limits failed because the names and arguments they use did
+not exist yet. The others failed on a 302 that came back as a 200, on a
+request that never reached the server named in the URL when a proxy was
+set, on a refused connection that raised URLError, on an answer without
+a length that came back as a 200, on an answer that is not text that
+raised UnicodeDecodeError, and on a deeply nested answer that raised
+RecursionError. The test of the get and the test of an error status
+passed first, because the old code already did both. The get test is
+proven by mutant U12.
+
+Mutants. 24 breaks of scripts/upgrade_rehearsal.py were run on Python
+3.12.3. A first run killed 20. U13 and U14 survived because the test of
+the limits used only the defaults, where the operation time and the
+total time are both 10 s, so swapping them changed nothing. U22
+survived because no test started the script through a link, and U23
+because no test reached the check of a missing spec. Three tests were
+added: one passes 2.0 and 7.0 through a fake send, one runs the script
+through a link beside a module of the same name, and one patches the
+loader to return no spec or no loader. After that all 24 were killed,
+22 by a failing test and 2 (U21 and U24) by errors on import, and the
+same 24 were killed on Python 3.11.18. Two breaks of the catches for a
+nested body, N01 and N02, were killed on 3.11.18 by tests that send a
+real body of 2048 bytes, which json.loads cannot parse there. On 3.12.3
+the same body parses, and U19 and U20 are killed there by the tests
+that patch json.loads. The source file matched its sha256 after every
+run.
+
+Measured. The probe was run again on this branch against the same
+server: the 1 MB answer is the status 0 with ResponseTooLargeError, the
+302 is returned as a 302 and the target received nothing, and the slow
+answer is cut off at 10.0 s with ResponseTooSlowError. On 3.11.18 a
+body of 1000 nested arrays (2000 bytes) raises RecursionError in
+json.loads, and on 3.12.3 bodies up to 1024 levels parse. On both
+versions a created answer of that shape is refused with "returned no
+id" and read_back reports a problem. One real run, python
+scripts/upgrade_rehearsal.py --old v0.6.0 --new HEAD, exited 0. It
+printed the seeded node, worker and job, the applied migrations 5 to
+12, that the upgrade changed nothing in 7 tables and created four
+tables, that the upgraded schema matches a fresh one (783 lines), that
+the seeded worker held nothing and its reclaim record was found, and
+that the new API served the seeded node, worker and job. The old
+release answered the seeding calls and none was refused, so each was
+within the cap. The output holds no key marker, and the containers,
+volumes and networks after the run were the same as before it. The
+same run on Python 3.11.18 exited 0 with the same migrations, the same
+tables and the same schema line. It printed that the seeded worker
+still held the job with the seeded command, which is the other outcome
+read_back accepts. Its containers, volumes and networks after the run
+were the same as before it, and its output holds no key marker. The
+rehearsal calls against the current API, on a scratch database with
+uvicorn, gave the largest answers GET /workers/{id} 459 bytes, GET
+/jobs/{id} 210 and GET /nodes/{id} 201, and every answer carried a
+Content-Length. ruff reports nothing and mypy reports no issue in 308
+files. tests/scripts and tests/architecture gave 794 passed on 3.11.18
+with the memory backend. tests/presentation, tests/application,
+tests/scripts, tests/architecture and tests/support gave 2199 passed
+in 187.90 s on Postgres with 3.12.3.
+
+Not claimed. Safe to expose. The size in bytes of each answer of the
+old release. The real runs show that none was refused.

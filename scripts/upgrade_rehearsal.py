@@ -12,6 +12,7 @@ import argparse
 import contextlib
 import csv
 import difflib
+import importlib.util
 import io
 import json
 import os
@@ -25,7 +26,6 @@ import tarfile
 import tempfile
 import threading
 import time
-import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
@@ -33,7 +33,37 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from types import FrameType
-from typing import Any
+from typing import Any, Protocol
+
+
+class _Send(Protocol):
+    def __call__(
+        self,
+        request: urllib.request.Request,
+        *,
+        timeout: float,
+        total_timeout: float,
+        cap: int,
+    ) -> tuple[int, str]: ...
+
+
+def _load_send() -> _Send:
+    """
+    The bounded exchange, loaded from the file next to this one by its path. No name is
+    looked up on sys.path, so no other module of that name can receive a request and the
+    key in it, however this script is started.
+    """
+    path = Path(__file__).resolve().with_name("bounded_http.py")
+    spec = importlib.util.spec_from_file_location("bounded_http", path)
+    if spec is None or spec.loader is None:
+        raise ImportError("the bounded exchange next to this file cannot be loaded")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    sent: _Send = module.send
+    return sent
+
+
+send: _Send = _load_send()
 
 Snapshot = dict[str, str]
 # Applied migrations by version, each with its name and checksum.
@@ -390,7 +420,10 @@ def _created_id(path: str, response: tuple[int, str]) -> str:
     status, body = response
     if status != 201:
         raise ValueError(f"POST {path} returned {status}: {body[:200]}")
-    created = json.loads(body)
+    try:
+        created = json.loads(body)
+    except RecursionError:
+        created = None
     identifier = created.get("id") if isinstance(created, dict) else None
     if not isinstance(identifier, str) or not identifier:
         raise ValueError(f"POST {path} returned no id")
@@ -467,11 +500,25 @@ def loopback_base(base_url: str) -> str:
     return f"http://{parts.netloc}"
 
 
-def http_post(base_url: str, key: str) -> Post:
+# The largest answer to a call of the seed or the read back measured 459 bytes. A test
+# pins the cap to a multiple of it.
+MAX_ANSWER_BYTES = 2048
+
+
+def http_post(
+    base_url: str,
+    key: str,
+    *,
+    timeout: float = 10.0,
+    total_timeout: float = 10.0,
+) -> Post:
     """
-    A post function for seed_cluster that sends the key as a bearer
-    token. The key is only ever sent to http://127.0.0.1:<port>, checked
-    on the parsed URL so a userinfo trick cannot point it elsewhere.
+    A post function for seed_cluster that sends the key as a bearer token. The key is only
+    ever sent to http://127.0.0.1:<port>, checked on the parsed URL so a userinfo trick
+    cannot point it elsewhere. The exchange is the bounded one of scripts/bounded_http.py:
+    a redirect is not followed, no proxy is used, an answer is read up to MAX_ANSWER_BYTES
+    within a total time, and a failure is the status 0 with the name of the error class,
+    never an exception.
     """
     base = loopback_base(base_url)
 
@@ -485,21 +532,24 @@ def http_post(base_url: str, key: str) -> Post:
             },
             method="POST",
         )
-        try:
-            with urllib.request.urlopen(request, timeout=10) as response:
-                return int(response.status), response.read().decode("utf-8")
-        except urllib.error.HTTPError as error:
-            with error:
-                return error.code, error.read().decode("utf-8")
+        return send(
+            request, timeout=timeout, total_timeout=total_timeout, cap=MAX_ANSWER_BYTES
+        )
 
     return post
 
 
-def http_get(base_url: str, key: str) -> Get:
+def http_get(
+    base_url: str,
+    key: str,
+    *,
+    timeout: float = 10.0,
+    total_timeout: float = 10.0,
+) -> Get:
     """
-    A get function for read_back that sends the key as a bearer token,
-    only where loopback_base allows. An error status is returned with
-    its body, not raised.
+    A get function for read_back that sends the key as a bearer token, only where
+    loopback_base allows. It is the same bounded exchange as http_post, and an error status
+    is returned with its body, not raised.
     """
     base = loopback_base(base_url)
 
@@ -509,12 +559,9 @@ def http_get(base_url: str, key: str) -> Get:
             headers={"Authorization": f"Bearer {key}"},
             method="GET",
         )
-        try:
-            with urllib.request.urlopen(request, timeout=10) as response:
-                return int(response.status), response.read().decode("utf-8")
-        except urllib.error.HTTPError as error:
-            with error:
-                return error.code, error.read().decode("utf-8")
+        return send(
+            request, timeout=timeout, total_timeout=total_timeout, cap=MAX_ANSWER_BYTES
+        )
 
     return get
 
@@ -952,7 +999,7 @@ def read_back(
             continue
         try:
             found = json.loads(body)
-        except ValueError:
+        except (ValueError, RecursionError):
             problems.append(f"GET {path} returned a body that is not JSON")
             continue
         if not isinstance(found, dict) or found.get("id") != expected:
