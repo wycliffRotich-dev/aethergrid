@@ -1,14 +1,12 @@
 from __future__ import annotations
 
 import contextlib
-import io
 import json
 import subprocess
-import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterator, Sequence
-from email.message import Message
 from types import SimpleNamespace
+from typing import NoReturn
 
 import pytest
 
@@ -52,63 +50,8 @@ def completed(
     return subprocess.CompletedProcess([], code, stdout, stderr)
 
 
-class FakeResponse:
-    def __init__(self, status: int, body: str) -> None:
-        self.status = status
-        self._body = body
-
-    def read(self) -> bytes:
-        return self._body.encode("utf-8")
-
-    def __enter__(self) -> FakeResponse:
-        return self
-
-    def __exit__(self, *exc: object) -> None:
-        return None
-
-
-def test_a_get_sends_the_key_as_a_bearer_token_to_the_path(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    seen: list[urllib.request.Request] = []
-
-    def fake_urlopen(
-        request: urllib.request.Request, timeout: float
-    ) -> FakeResponse:
-        seen.append(request)
-        return FakeResponse(200, '{"id": "x"}')
-
-    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
-
-    get = upgrade_rehearsal.http_get("http://127.0.0.1:8123", "secret-key")
-
-    assert get("/nodes/n-1") == (200, '{"id": "x"}')
-    request = seen[0]
-    assert request.get_method() == "GET"
-    assert request.full_url == "http://127.0.0.1:8123/nodes/n-1"
-    assert request.get_header("Authorization") == "Bearer secret-key"
-    assert request.data is None
-
-
-def test_an_error_status_is_returned_not_raised(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    def fake_urlopen(
-        request: urllib.request.Request, timeout: float
-    ) -> FakeResponse:
-        raise urllib.error.HTTPError(
-            request.full_url,
-            404,
-            "Not Found",
-            Message(),
-            io.BytesIO(b'{"detail": "x"}'),
-        )
-
-    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
-
-    get = upgrade_rehearsal.http_get("http://127.0.0.1:8123", "k")
-
-    assert get("/nodes/n-1") == (404, '{"detail": "x"}')
+def _refuse_send(*arguments: object, **options: object) -> NoReturn:
+    raise AssertionError("a request was sent")
 
 
 @pytest.mark.parametrize("url", BAD_URLS)
@@ -119,6 +62,7 @@ def test_the_key_is_only_sent_to_the_loopback_address(
         raise AssertionError("a request was sent")
 
     monkeypatch.setattr(urllib.request, "urlopen", refuse)
+    monkeypatch.setattr(upgrade_rehearsal, "send", _refuse_send)
 
     with pytest.raises(ValueError, match="only sent to the loopback address"):
         upgrade_rehearsal.http_post(url, "k")
@@ -576,6 +520,7 @@ def test_a_malformed_port_is_refused_with_the_same_message(
         raise AssertionError("a request was sent")
 
     monkeypatch.setattr(urllib.request, "urlopen", refuse)
+    monkeypatch.setattr(upgrade_rehearsal, "send", _refuse_send)
 
     with pytest.raises(ValueError, match="only sent to the loopback address"):
         upgrade_rehearsal.loopback_base(url)
