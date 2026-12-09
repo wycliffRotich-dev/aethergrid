@@ -7,7 +7,7 @@
 -- next schema of every database that migrates.
 --
 -- It gives aethergrid_public_read USAGE on the current schema and SELECT on
--- the seven public views, and nothing else. It stops without granting
+-- the eight public views, and nothing else. It stops without granting
 -- anything if a view is missing, or if the role already holds a privilege
 -- on any other relation of the schema. Running it again changes nothing.
 --
@@ -22,6 +22,7 @@ DECLARE
         'public_lease_refusals',
         'public_leases',
         'public_nodes',
+        'public_scenario_runs',
         'public_workers'
     ];
     missing text;
@@ -34,7 +35,7 @@ BEGIN
 
     IF missing IS NOT NULL THEN
         RAISE EXCEPTION 'cannot grant: missing view(s) %', missing
-            USING HINT = 'Run the migrations up to 0010 first.';
+            USING HINT = 'Run the migrations up to 0013 first.';
     END IF;
 
     SELECT string_agg(DISTINCT c.relname, ', ' ORDER BY c.relname) INTO other
@@ -48,7 +49,7 @@ BEGIN
 
     IF other IS NOT NULL THEN
         RAISE EXCEPTION 'cannot grant: aethergrid_public_read already holds a privilege on %', other
-            USING HINT = 'The role may hold SELECT on the seven public views only. Revoke the others, then run this again.';
+            USING HINT = 'The role may hold SELECT on the eight public views only. Revoke the others, then run this again.';
     END IF;
 
     EXECUTE format(

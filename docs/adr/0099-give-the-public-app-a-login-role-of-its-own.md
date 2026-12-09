@@ -132,6 +132,28 @@ says seven views changed to five (1).
 
 Not claimed: safe to expose.
 
+2026-12-09. Decision 6 now reads eight views, because ADR 0114 adds public_scenario_runs
+in migration 0013. scripts/create_public_app_role.sql names the eight and asks for
+migrations up to 0013. The role still holds no privilege on scenario_runs, lease_reclaims
+or lease_refusals, and the tests of the script now check each of them. The lines above are
+left as written.
+
+Corrected. The eight tests of test_the_role_cannot_read_a_base_table did not check that the
+script had run. While the script stopped at a missing view they all still passed. They now
+require exit code 0 before they check the privilege.
+
+Red before code. With the scripts changed and the tests not, 14 of the 26 tests of
+test_public_app_role_script.py failed, the first with missing view(s) public_scenario_runs,
+and 4 of the 5 tests with grant_script in their name in
+test_public_read_views_migration.py failed.
+
+Mutants. Six breaks of the two scripts each turned tests red: the new view left out of the
+list of the grant script and of the role script, the hint that asks for 0013 changed to 0010
+in each, and the hint that says eight views changed to seven in each. Both scripts matched
+their sha256 afterwards.
+
+Not claimed: safe to expose.
+
 ## How to Verify
 
     NEUROMESH_TEST_DATABASE_URL=postgresql://neuromesh@127.0.0.1:5433/neuromesh_test \

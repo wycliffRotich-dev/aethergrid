@@ -89,10 +89,12 @@ VIEW_COLUMNS = {
 }
 VIEWS = sorted(VIEW_COLUMNS)
 
-# The views the grant script names since ADR 0109: the five of migration 0007
-# and the two of migration 0010.
+# The views the grant script names: the five of migration 0007, the two of migration 0010
+# (ADR 0109) and the one of migration 0013 (ADR 0114).
 LEASE_RECORD_VIEWS = ["public_lease_reclaims", "public_lease_refusals"]
-GRANTED_VIEWS = sorted([*VIEWS, *LEASE_RECORD_VIEWS])
+SCENARIO_RUN_VIEWS = ["public_scenario_runs"]
+SCENARIO_RUN_VIEWS_MIGRATION = 13
+GRANTED_VIEWS = sorted([*VIEWS, *LEASE_RECORD_VIEWS, *SCENARIO_RUN_VIEWS])
 LEASE_RECORD_VIEWS_MIGRATION = 10
 
 PRIVATE_COLUMNS = {
@@ -164,6 +166,16 @@ def _migrated_with_lease_record_views(db: Db) -> str:
     applied = db.run_up_to(LEASE_RECORD_VIEWS_MIGRATION)
     assert LEASE_RECORD_VIEWS_MIGRATION in applied, (
         f"migration {LEASE_RECORD_VIEWS_MIGRATION:04d} does not exist yet"
+    )
+    row = db.conn.execute("SELECT current_schema()").fetchone()
+    assert row is not None
+    return str(row[0])
+
+
+def _migrated_with_every_view(db: Db) -> str:
+    applied = db.run_up_to(SCENARIO_RUN_VIEWS_MIGRATION)
+    assert SCENARIO_RUN_VIEWS_MIGRATION in applied, (
+        f"migration {SCENARIO_RUN_VIEWS_MIGRATION:04d} does not exist yet"
     )
     row = db.conn.execute("SELECT current_schema()").fetchone()
     assert row is not None
@@ -387,10 +399,10 @@ def _held_by_the_role(db: Db, schema: str) -> list[tuple[str, str]]:
     return [(row[0], row[1]) for row in rows]
 
 
-def test_the_grant_script_gives_the_role_the_seven_views_and_nothing_else(
+def test_the_grant_script_gives_the_role_the_eight_views_and_nothing_else(
     db: Db,
 ) -> None:
-    schema = _migrated_with_lease_record_views(db)
+    schema = _migrated_with_every_view(db)
 
     _run_grant_script(db)
 
@@ -406,7 +418,7 @@ def test_the_grant_script_gives_the_role_the_seven_views_and_nothing_else(
 
 
 def test_running_the_grant_script_twice_changes_nothing(db: Db) -> None:
-    schema = _migrated_with_lease_record_views(db)
+    schema = _migrated_with_every_view(db)
     _run_grant_script(db)
     first = _held_by_the_role(db, schema)
 
@@ -418,7 +430,7 @@ def test_running_the_grant_script_twice_changes_nothing(db: Db) -> None:
 def test_the_grant_script_refuses_when_a_view_is_missing_and_grants_nothing(
     db: Db,
 ) -> None:
-    schema = _migrated_with_lease_record_views(db)
+    schema = _migrated_with_every_view(db)
     db.conn.execute("DROP VIEW public_jobs")
 
     with pytest.raises(psycopg.Error) as refused:
@@ -435,7 +447,7 @@ def test_the_grant_script_refuses_when_a_view_is_missing_and_grants_nothing(
 def test_the_grant_script_refuses_when_the_role_holds_another_privilege(
     db: Db,
 ) -> None:
-    schema = _migrated_with_lease_record_views(db)
+    schema = _migrated_with_every_view(db)
     db.conn.execute(f"GRANT SELECT ON tenants TO {ROLE}")
 
     with pytest.raises(psycopg.Error) as refused:
@@ -443,7 +455,7 @@ def test_the_grant_script_refuses_when_the_role_holds_another_privilege(
 
     assert "tenants" in str(refused.value)
     assert refused.value.diag.message_hint == (
-        "The role may hold SELECT on the seven public views only. "
+        "The role may hold SELECT on the eight public views only. "
         "Revoke the others, then run this again."
     )
     assert _held_by_the_role(db, schema) == [("tenants", "SELECT")]
@@ -462,11 +474,11 @@ def test_the_grant_script_refuses_at_version_seven_and_names_the_new_views(
         _run_grant_script(db)
 
     assert (
-        "missing view(s) public_lease_reclaims, public_lease_refusals"
+        "missing view(s) public_lease_reclaims, public_lease_refusals, public_scenario_runs"
         in str(refused.value)
     )
     assert refused.value.diag.message_hint == (
-        "Run the migrations up to 0010 first."
+        "Run the migrations up to 0013 first."
     )
     assert _held_by_the_role(db, schema) == []
 

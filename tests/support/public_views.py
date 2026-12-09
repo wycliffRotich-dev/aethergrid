@@ -237,3 +237,60 @@ def seed_lease_record(
         (refusal, tenant_id, lease_id, worker_id, job, refused),
     )
     return LeaseRecordIds(reclaim=reclaim, refusal=refusal, lease=lease_id, job=job)
+
+
+# The view of migration 0013 (ADR 0114, decision 10). It has a block of its
+# own for the same reason as the two views of migration 0010: a grant on it
+# fails in a schema at version 7 or 10.
+SCENARIO_RUN_VIEW_MIGRATION = 13
+SCENARIO_RUN_VIEW = "public_scenario_runs"
+
+
+def allow_scenario_run_view(conn: psycopg.Connection[Any], schema: str) -> None:
+    """Test only. This is what the operator script will do on the demo database."""
+    conn.execute(f'GRANT USAGE ON SCHEMA "{schema}" TO {ROLE}')
+    conn.execute(f"GRANT SELECT ON {SCENARIO_RUN_VIEW} TO {ROLE}")
+
+
+def seed_scenario_run(
+    conn: psycopg.Connection[Any],
+    tenant_id: uuid.UUID,
+    *,
+    run_id: uuid.UUID | None = None,
+) -> uuid.UUID:
+    """
+    One scenario run for the tenant, with the job, the reclaim record and
+    the refusal that its keys need, taken from seed_lease_record. Every
+    time differs from the others, so a test that compares fields notices
+    two columns that were swapped.
+    """
+    records = seed_lease_record(conn, tenant_id)
+    now = datetime.now(UTC)
+    run = uuid.uuid4() if run_id is None else run_id
+
+    conn.execute(
+        "INSERT INTO scenario_runs (id, tenant_id, job_id, lease_id, "
+        "lease_length_seconds, job_created_at, lease_acquired_at, "
+        "last_renewed_at, lease_expires_at, reclaimed_at, "
+        "second_lease_acquired_at, completed_at, refused_at, "
+        "stale_renew_status, stale_renew_body, recorded_at) "
+        "VALUES (%s, %s, %s, %s, 30, %s, %s, %s, %s, %s, %s, %s, %s, 409, "
+        "%s, %s)",
+        (
+            run,
+            tenant_id,
+            records.job,
+            records.lease,
+            now - timedelta(seconds=120),
+            now - timedelta(seconds=119, milliseconds=700),
+            now - timedelta(seconds=100),
+            now - timedelta(seconds=70),
+            now - timedelta(seconds=69, milliseconds=800),
+            now - timedelta(seconds=68, milliseconds=600),
+            now - timedelta(seconds=50),
+            now - timedelta(seconds=49, milliseconds=900),
+            '{"detail":"seeded answer"}',
+            now - timedelta(seconds=48),
+        ),
+    )
+    return run
