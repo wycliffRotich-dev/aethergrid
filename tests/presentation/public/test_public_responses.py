@@ -15,7 +15,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
@@ -29,6 +29,7 @@ from app.application.public_read_port import (
     PublicLeaseRecord,
     PublicLeaseRefusalRecord,
     PublicNodeRecord,
+    PublicScenarioRunRecord,
     PublicWorkerRecord,
 )
 from app.presentation.public.responses import (
@@ -38,6 +39,7 @@ from app.presentation.public.responses import (
     PublicLeaseRefusalResponse,
     PublicLeaseResponse,
     PublicNodeResponse,
+    PublicScenarioRunResponse,
     PublicWorkerResponse,
 )
 
@@ -140,6 +142,26 @@ def lease_refusal() -> PublicLeaseRefusalRecord:
     )
 
 
+def scenario_run() -> PublicScenarioRunRecord:
+    return PublicScenarioRunRecord(
+        id=uuid4(),
+        job_id=uuid4(),
+        lease_id=uuid4(),
+        lease_length_seconds=30,
+        job_created_at=NOW,
+        lease_acquired_at=NOW + timedelta(seconds=1),
+        last_renewed_at=NOW + timedelta(seconds=2),
+        lease_expires_at=NOW + timedelta(seconds=3),
+        reclaimed_at=NOW + timedelta(seconds=4),
+        second_lease_acquired_at=NOW + timedelta(seconds=5),
+        completed_at=NOW + timedelta(seconds=6),
+        refused_at=NOW + timedelta(seconds=7),
+        stale_renew_status=409,
+        stale_renew_body='{"detail":"a stored answer"}',
+        recorded_at=NOW + timedelta(seconds=8),
+    )
+
+
 PENDING = {
     "status": "PENDING",
     "assigned_node_id": None,
@@ -168,6 +190,9 @@ PAIRS = [
     pytest.param(
         lease_refusal(), PublicLeaseRefusalResponse, [], id="lease-refusal"
     ),
+    pytest.param(
+        scenario_run(), PublicScenarioRunResponse, [], id="scenario-run"
+    ),
 ]
 
 RESPONSES = [
@@ -180,6 +205,7 @@ RESPONSES = [
         PublicEventResponse,
         PublicLeaseReclaimResponse,
         PublicLeaseRefusalResponse,
+        PublicScenarioRunResponse,
     )
 ]
 

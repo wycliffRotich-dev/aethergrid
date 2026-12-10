@@ -30,6 +30,7 @@ from app.presentation.public.responses import (
     PublicLeaseRefusalResponse,
     PublicLeaseResponse,
     PublicNodeResponse,
+    PublicScenarioRunResponse,
     PublicWorkerResponse,
 )
 from app.presentation.public.settings import PublicSettings
@@ -184,6 +185,19 @@ def create_public_app(
             lambda: [
                 PublicLeaseRefusalResponse.from_record(row)
                 for row in reader.list_lease_refusals(ROW_LIMIT)
+            ]
+        )
+
+    @app.get(
+        "/public/scenario-runs",
+        response_model=list[PublicScenarioRunResponse],
+    )
+    def list_scenario_runs() -> list[PublicScenarioRunResponse] | Response:
+        return _respond(
+            gate,
+            lambda: [
+                PublicScenarioRunResponse.from_record(row)
+                for row in reader.list_scenario_runs(ROW_LIMIT)
             ]
         )
 

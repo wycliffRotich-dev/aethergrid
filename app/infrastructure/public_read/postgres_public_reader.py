@@ -1,8 +1,8 @@
 """
-The Postgres reader of the seven public views (ADR 0102, decision 2, and
-ADR 0109, decision 6).
+The Postgres reader of the eight public views (ADR 0102, decision 2, and
+ADR 0109, decision 6, and ADR 0114, decision 10).
 
-It implements the read port of the public demo and selects from the seven
+It implements the read port of the public demo and selects from the eight
 public views and from nothing else. Each query is a fixed string with a
 named column list, a fixed order that ends with the id, and a bound limit.
 Nothing is built from text and nothing writes. A test reads the source of
@@ -32,6 +32,7 @@ from app.application.public_read_port import (
     PublicLeaseRecord,
     PublicLeaseRefusalRecord,
     PublicNodeRecord,
+    PublicScenarioRunRecord,
     PublicWorkerRecord,
 )
 
@@ -94,6 +95,16 @@ _LEASE_REFUSALS = (
     "LIMIT %s"
 )
 
+_SCENARIO_RUNS = (
+    "SELECT id, job_id, lease_id, lease_length_seconds, job_created_at, "
+    "lease_acquired_at, last_renewed_at, lease_expires_at, reclaimed_at, "
+    "second_lease_acquired_at, completed_at, refused_at, "
+    "stale_renew_status, stale_renew_body, recorded_at "
+    "FROM public_scenario_runs "
+    "ORDER BY recorded_at DESC, id "
+    "LIMIT %s"
+)
+
 
 def _bounded(limit: object) -> int:
     if isinstance(limit, bool) or not isinstance(limit, int):
@@ -133,6 +144,11 @@ class PostgresPublicReader:
         self, limit: int
     ) -> Sequence[PublicLeaseRefusalRecord]:
         return self._read(_LEASE_REFUSALS, PublicLeaseRefusalRecord, limit)
+
+    def list_scenario_runs(
+        self, limit: int
+    ) -> Sequence[PublicScenarioRunRecord]:
+        return self._read(_SCENARIO_RUNS, PublicScenarioRunRecord, limit)
 
     def _read(
         self, query: str, record: type[_Record], limit: object
