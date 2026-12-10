@@ -1,5 +1,5 @@
 """
-ADR 0102, decisions 5 and 7, and ADR 0109, decision 7. The seven routes
+ADR 0102, decisions 5 and 7, and ADR 0109, decision 7, and ADR 0114, decision 10. The eight routes
 of the public app.
 
 Each route is a plain GET that reads a fixed number of rows through the port
@@ -32,6 +32,7 @@ from app.presentation.public.responses import (
     PublicLeaseRefusalResponse,
     PublicLeaseResponse,
     PublicNodeResponse,
+    PublicScenarioRunResponse,
     PublicWorkerResponse,
 )
 from tests.support.public_app import (
@@ -45,6 +46,7 @@ from tests.support.public_app import (
     lease_refusal,
     make_settings,
     node,
+    scenario_run,
     worker,
 )
 
@@ -81,6 +83,13 @@ ROUTES = [
         "lease_refusals",
         lease_refusal,
         PublicLeaseRefusalResponse,
+    ),
+    Route(
+        "/public/scenario-runs",
+        "list_scenario_runs",
+        "scenario_runs",
+        scenario_run,
+        PublicScenarioRunResponse,
     ),
 ]
 EACH_ROUTE = [pytest.param(route, id=route.path) for route in ROUTES]

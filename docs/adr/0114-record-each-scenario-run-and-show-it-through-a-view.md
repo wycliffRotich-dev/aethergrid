@@ -1369,3 +1369,51 @@ passed with the memory backend.
 
 Not claimed. Safe to expose. That the page can say anything about a run: a test of a view
 shows which columns are public, not what a page will show.
+
+2026-12-09. Slice 6, the read port, the reader and the route: GET /public/scenario-runs.
+
+Built. PublicScenarioRunRecord in app/application/public_read_port.py has the fifteen
+columns of public_scenario_runs in their order, and the read port gains list_scenario_runs,
+which takes a limit and nothing else. The Postgres reader selects those columns from
+public_scenario_runs and from nothing else, newest recorded_at first with the id last, and
+cuts the limit to MAX_LIMIT as it does for the other seven views. PublicScenarioRunResponse
+in the public responses module has the fields of the record in the same order. The public
+app serves the route with the row limit, the gate and the fixed 503 body of the other
+routes, and its paths are now eight. The reader holds no query for scenario_runs, and a
+test of the SQL shape names the view and refuses the table.
+
+Tests. Each layer has its own. The port test and the SQL shape test, the response test and the
+route tests each gained the eighth view. tests/infrastructure/
+test_postgres_public_scenario_run_reader.py has 27 tests that run the reader as the read role
+through a pool: only the scoped tenant, no scope and a moved scope, every field equal to its
+column, the limit cut and refused, the order with rows that tie on recorded_at and ids that
+agree with neither the insertion order nor its reverse, and a revoked grant that breaks the
+read and a new one that mends it. test_public_pool_real_database.py gained two tests: the
+route over the real login, pool and app, and a pair that shows the role cannot read
+scenario_runs until a grant is given.
+
+Red before code. The port test, the SQL shape test, the response test and the route
+tests were written first. The first two stopped on an ImportError for the new record,
+then the shape test failed because the reader held seven queries, and the route tests
+failed with a 404 for the new path. The tests of the reader and of the real login were
+written after their code, and the mutants below are what shows they can fail.
+
+Mutants. 14 breaks were run, 4 in the reader query and 2 in its method, 3 in the route, 3 in
+the response model and 2 in the port, and all 14 were killed. Dropping DESC, reading the
+base table, swapping two columns in the query, replacing the limit by a literal, running
+another query, reading with a literal limit, renaming the path, using another response model,
+copying the wrong time twice, swapping two fields in the model, swapping two in the record
+and giving the method a tenant each turned a test red. Dropping the id from the order is
+killed by the SQL shape test and by the order test of the reader, which failed on all three
+runs of that break. Two breaks were not made, because no data can tell them apart: the
+database fixes stale_renew_status at 409, and the test rows use 30 for the lease length, which
+is what a literal would give. The source files matched their sha256 after the run.
+
+Measured. ruff reports nothing and mypy reports no issue in 308 files. The eight public
+test files of tests/infrastructure with tests/presentation/public, tests/application,
+tests/scripts, tests/architecture and tests/support gave 2035 passed in 577.39 s on Postgres
+with Python 3.12.3. tests/presentation/public, the port test, the SQL shape test and
+tests/architecture gave 579 passed on Python 3.11.18 with the memory backend.
+
+Not claimed. Safe to expose. That the page can say anything about a run, which belongs to
+slice 7.

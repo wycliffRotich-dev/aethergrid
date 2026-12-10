@@ -9,7 +9,7 @@ there is one factory for each kind of record.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
@@ -20,6 +20,7 @@ from app.application.public_read_port import (
     PublicLeaseRecord,
     PublicLeaseRefusalRecord,
     PublicNodeRecord,
+    PublicScenarioRunRecord,
     PublicWorkerRecord,
 )
 from app.presentation.public.settings import PublicSettings
@@ -37,6 +38,7 @@ PUBLIC_PATHS = {
     "/public/lease-refusals",
     "/public/leases",
     "/public/nodes",
+    "/public/scenario-runs",
     "/public/workers",
 }
 NOW = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
@@ -67,6 +69,7 @@ class FakePublicReader:
         events: Sequence[PublicEventRecord] = (),
         lease_reclaims: Sequence[PublicLeaseReclaimRecord] = (),
         lease_refusals: Sequence[PublicLeaseRefusalRecord] = (),
+        scenario_runs: Sequence[PublicScenarioRunRecord] = (),
         error: BaseException | None = None,
     ) -> None:
         self.nodes = nodes
@@ -76,6 +79,7 @@ class FakePublicReader:
         self.events = events
         self.lease_reclaims = lease_reclaims
         self.lease_refusals = lease_refusals
+        self.scenario_runs = scenario_runs
         self.error = error
         self.calls: list[tuple[str, int]] = []
 
@@ -111,6 +115,11 @@ class FakePublicReader:
         self, limit: int
     ) -> Sequence[PublicLeaseRefusalRecord]:
         return self._answer("list_lease_refusals", limit, self.lease_refusals)
+
+    def list_scenario_runs(
+        self, limit: int
+    ) -> Sequence[PublicScenarioRunRecord]:
+        return self._answer("list_scenario_runs", limit, self.scenario_runs)
 
 
 def node(**changes: Any) -> PublicNodeRecord:
@@ -202,3 +211,24 @@ def lease_refusal() -> PublicLeaseRefusalRecord:
         reason="no_active_lease",
         refused_at=LATER,
     )
+
+
+def scenario_run(**changes: Any) -> PublicScenarioRunRecord:
+    values: dict[str, Any] = {
+        "id": uuid4(),
+        "job_id": uuid4(),
+        "lease_id": uuid4(),
+        "lease_length_seconds": 30,
+        "job_created_at": NOW,
+        "lease_acquired_at": NOW + timedelta(seconds=1),
+        "last_renewed_at": NOW + timedelta(seconds=2),
+        "lease_expires_at": NOW + timedelta(seconds=3),
+        "reclaimed_at": NOW + timedelta(seconds=4),
+        "second_lease_acquired_at": NOW + timedelta(seconds=5),
+        "completed_at": NOW + timedelta(seconds=6),
+        "refused_at": NOW + timedelta(seconds=7),
+        "stale_renew_status": 409,
+        "stale_renew_body": '{"detail":"no active lease"}',
+        "recorded_at": NOW + timedelta(seconds=8),
+    }
+    return PublicScenarioRunRecord(**{**values, **changes})

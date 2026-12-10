@@ -1,6 +1,6 @@
 """
 The response models of the public app (ADR 0102, decisions 5 and 9, and
-ADR 0109, decision 7).
+ADR 0109, decision 7, and ADR 0114, decision 10).
 
 Each model has the fields of its port record, in the same order, so a field
 is public only when it is written here on purpose (ADR 0094, decision 3).
@@ -24,6 +24,7 @@ from app.application.public_read_port import (
     PublicLeaseRecord,
     PublicLeaseRefusalRecord,
     PublicNodeRecord,
+    PublicScenarioRunRecord,
     PublicWorkerRecord,
 )
 
@@ -201,4 +202,44 @@ class PublicLeaseRefusalResponse(_PublicResponse):
             operation=record.operation,
             reason=record.reason,
             refused_at=record.refused_at,
+        )
+
+
+class PublicScenarioRunResponse(_PublicResponse):
+    id: UUID
+    job_id: UUID
+    lease_id: UUID
+    lease_length_seconds: int
+    job_created_at: datetime
+    lease_acquired_at: datetime
+    last_renewed_at: datetime
+    lease_expires_at: datetime
+    reclaimed_at: datetime
+    second_lease_acquired_at: datetime
+    completed_at: datetime
+    refused_at: datetime
+    stale_renew_status: int
+    stale_renew_body: str
+    recorded_at: datetime
+
+    @classmethod
+    def from_record(
+        cls, record: PublicScenarioRunRecord
+    ) -> PublicScenarioRunResponse:
+        return cls(
+            id=record.id,
+            job_id=record.job_id,
+            lease_id=record.lease_id,
+            lease_length_seconds=record.lease_length_seconds,
+            job_created_at=record.job_created_at,
+            lease_acquired_at=record.lease_acquired_at,
+            last_renewed_at=record.last_renewed_at,
+            lease_expires_at=record.lease_expires_at,
+            reclaimed_at=record.reclaimed_at,
+            second_lease_acquired_at=record.second_lease_acquired_at,
+            completed_at=record.completed_at,
+            refused_at=record.refused_at,
+            stale_renew_status=record.stale_renew_status,
+            stale_renew_body=record.stale_renew_body,
+            recorded_at=record.recorded_at,
         )

@@ -3,7 +3,7 @@ The read port of the public demo (ADR 0102, decision 1).
 
 A read-only protocol with one method per public view, and one frozen record
 per view with exactly the columns of that view (ADR 0098, migration 0007,
-and ADR 0109, migration 0010).
+ADR 0109, migration 0010, and ADR 0114, migration 0013).
 No method takes a tenant: the tenant lives in the database and a caller can
 never choose it. Nothing here writes.
 
@@ -105,6 +105,25 @@ class PublicLeaseRefusalRecord:
     refused_at: datetime
 
 
+@dataclass(frozen=True, slots=True)
+class PublicScenarioRunRecord:
+    id: UUID
+    job_id: UUID
+    lease_id: UUID
+    lease_length_seconds: int
+    job_created_at: datetime
+    lease_acquired_at: datetime
+    last_renewed_at: datetime
+    lease_expires_at: datetime
+    reclaimed_at: datetime
+    second_lease_acquired_at: datetime
+    completed_at: datetime
+    refused_at: datetime
+    stale_renew_status: int
+    stale_renew_body: str
+    recorded_at: datetime
+
+
 class PublicReadPort(Protocol):
     def list_nodes(self, limit: int) -> Sequence[PublicNodeRecord]: ...
 
@@ -123,3 +142,7 @@ class PublicReadPort(Protocol):
     def list_lease_refusals(
         self, limit: int
     ) -> Sequence[PublicLeaseRefusalRecord]: ...
+
+    def list_scenario_runs(
+        self, limit: int
+    ) -> Sequence[PublicScenarioRunRecord]: ...

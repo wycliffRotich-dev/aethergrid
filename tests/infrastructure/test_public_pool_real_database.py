@@ -47,6 +47,7 @@ from app.presentation.public.responses import (
     PublicLeaseRefusalResponse,
     PublicLeaseResponse,
     PublicNodeResponse,
+    PublicScenarioRunResponse,
     PublicWorkerResponse,
 )
 from tests.infrastructure.test_baseline_migration import Db
@@ -63,6 +64,7 @@ from tests.support.public_views import (
     make_tenant,
     seed_chain,
     seed_lease_record,
+    seed_scenario_run,
     set_scope,
 )
 
@@ -447,6 +449,57 @@ def test_a_lease_record_route_serves_the_scoped_rows_of_the_real_reader(
     assert [row["id"] for row in body] == [str(lease_records.of(table))]
     assert body == [model.from_record(r).model_dump(mode="json") for r in records]
     assert _keys(body).isdisjoint(PRIVATE_KEYS)
+
+
+@pytest.fixture
+def scenario_runs(login: Login) -> uuid.UUID:
+    """
+    One scenario run for each of the two tenants. The login fixture is left
+    as it is, because each run comes with a job, a reclaim record and the
+    rest of its keys, and the tests above count those rows.
+    """
+    scope = _shown_tenant(login)
+    other = login.db.conn.execute(
+        "SELECT tenant_id FROM nodes WHERE id <> %s", (login.chain.node,)
+    ).fetchone()
+    assert other is not None
+    seed_scenario_run(login.db.conn, other[0])
+
+    return seed_scenario_run(login.db.conn, scope)
+
+
+def test_the_scenario_run_route_serves_the_scoped_row_of_the_real_reader(
+    login: Login, pool: ConnectionPool, scenario_runs: uuid.UUID
+) -> None:
+    owner = login.db.conn.execute("SELECT count(*) FROM scenario_runs").fetchone()
+    assert owner == (2,), "both tenants must have a run"
+
+    reader = PostgresPublicReader(pool)
+    records = reader.list_scenario_runs(100)
+
+    response = TestClient(_app(reader)).get("/public/scenario-runs")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [row["id"] for row in body] == [str(scenario_runs)]
+    assert body == [
+        PublicScenarioRunResponse.from_record(r).model_dump(mode="json")
+        for r in records
+    ]
+    assert _keys(body).isdisjoint(PRIVATE_KEYS)
+
+
+def test_the_login_cannot_read_the_scenario_runs_table_and_a_grant_would_let_it(
+    login: Login, pool: ConnectionPool, scenario_runs: uuid.UUID
+) -> None:
+    with pool.connection() as conn:
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute("SELECT count(*) FROM scenario_runs")
+
+    login.db.conn.execute(f"GRANT SELECT ON scenario_runs TO {APP_ROLE}")
+
+    with pool.connection() as conn:
+        assert conn.execute("SELECT count(*) FROM scenario_runs").fetchone() == (2,)
 
 
 def test_a_closed_pool_is_one_fixed_503(

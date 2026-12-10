@@ -23,10 +23,11 @@ from app.application.public_read_port import (
     PublicLeaseRefusalRecord,
     PublicNodeRecord,
     PublicReadPort,
+    PublicScenarioRunRecord,
     PublicWorkerRecord,
 )
 
-# The columns of the seven views of migrations 0007 and 0010, in order, with the type
+# The columns of the eight views of migrations 0007, 0010 and 0013, in order, with the type
 # each one has in the base table. Nullable columns are optional.
 RECORDS: dict[type, dict[str, object]] = {
     PublicNodeRecord: {
@@ -96,6 +97,23 @@ RECORDS: dict[type, dict[str, object]] = {
         "reason": str,
         "refused_at": datetime,
     },
+    PublicScenarioRunRecord: {
+        "id": UUID,
+        "job_id": UUID,
+        "lease_id": UUID,
+        "lease_length_seconds": int,
+        "job_created_at": datetime,
+        "lease_acquired_at": datetime,
+        "last_renewed_at": datetime,
+        "lease_expires_at": datetime,
+        "reclaimed_at": datetime,
+        "second_lease_acquired_at": datetime,
+        "completed_at": datetime,
+        "refused_at": datetime,
+        "stale_renew_status": int,
+        "stale_renew_body": str,
+        "recorded_at": datetime,
+    },
 }
 
 METHODS: dict[str, type] = {
@@ -106,6 +124,7 @@ METHODS: dict[str, type] = {
     "list_events": PublicEventRecord,
     "list_lease_reclaims": PublicLeaseReclaimRecord,
     "list_lease_refusals": PublicLeaseRefusalRecord,
+    "list_scenario_runs": PublicScenarioRunRecord,
 }
 
 PRIVATE_COLUMNS = {

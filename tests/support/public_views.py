@@ -257,6 +257,7 @@ def seed_scenario_run(
     tenant_id: uuid.UUID,
     *,
     run_id: uuid.UUID | None = None,
+    recorded_at: datetime | None = None,
 ) -> uuid.UUID:
     """
     One scenario run for the tenant, with the job, the reclaim record and
@@ -267,6 +268,7 @@ def seed_scenario_run(
     records = seed_lease_record(conn, tenant_id)
     now = datetime.now(UTC)
     run = uuid.uuid4() if run_id is None else run_id
+    recorded = now - timedelta(seconds=48) if recorded_at is None else recorded_at
 
     conn.execute(
         "INSERT INTO scenario_runs (id, tenant_id, job_id, lease_id, "
@@ -290,7 +292,7 @@ def seed_scenario_run(
             now - timedelta(seconds=50),
             now - timedelta(seconds=49, milliseconds=900),
             '{"detail":"seeded answer"}',
-            now - timedelta(seconds=48),
+            recorded,
         ),
     )
     return run
