@@ -23,6 +23,7 @@ from app.application.public_read_port import (
     PublicLeaseRefusalRecord,
     PublicNodeRecord,
     PublicReadPort,
+    PublicRunSnapshot,
     PublicScenarioRunRecord,
     PublicWorkerRecord,
 )
@@ -209,8 +210,8 @@ class TestPort:
     def test_it_is_a_protocol(self) -> None:
         assert Protocol in PublicReadPort.__mro__
 
-    def test_it_has_one_method_per_view_and_nothing_else(self) -> None:
-        assert public_methods() == set(METHODS)
+    def test_it_has_one_method_per_view_and_the_run_snapshot(self) -> None:
+        assert public_methods() == set(METHODS) | {"read_latest_run"}
 
     @pytest.mark.parametrize("method", list(METHODS))
     def test_a_method_takes_a_limit_and_nothing_else(self, method: str) -> None:
@@ -244,3 +245,41 @@ class TestPort:
 
         for name in public_methods():
             assert not name.startswith(verbs)
+
+
+SNAPSHOT: dict[str, object] = {
+    "run": PublicScenarioRunRecord,
+    "job": PublicJobRecord,
+    "events": tuple[PublicEventRecord, ...],
+    "reclaims": tuple[PublicLeaseReclaimRecord, ...],
+    "refusals": tuple[PublicLeaseRefusalRecord, ...],
+    "nodes": tuple[PublicNodeRecord, ...],
+    "workers": tuple[PublicWorkerRecord, ...],
+    "read_at": datetime,
+}
+
+
+class TestRunSnapshot:
+    def test_the_fields_are_the_parts_of_one_run_in_order(self) -> None:
+        names = [field.name for field in dataclasses.fields(PublicRunSnapshot)]
+
+        assert names == list(SNAPSHOT)
+
+    def test_each_part_has_its_type(self) -> None:
+        assert get_type_hints(PublicRunSnapshot) == SNAPSHOT
+
+    def test_it_is_frozen_and_uses_slots(self) -> None:
+        params = PublicRunSnapshot.__dataclass_params__  # type: ignore[attr-defined]
+
+        assert params.frozen
+        assert "__slots__" in vars(PublicRunSnapshot)
+
+    def test_the_read_takes_nothing(self) -> None:
+        signature = inspect.signature(PublicReadPort.read_latest_run)
+
+        assert list(signature.parameters) == ["self"]
+
+    def test_the_read_returns_a_snapshot_or_none(self) -> None:
+        hints = get_type_hints(PublicReadPort.read_latest_run)
+
+        assert hints["return"] == PublicRunSnapshot | None
