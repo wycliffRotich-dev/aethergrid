@@ -1,0 +1,122 @@
+# ADR 0116: Read the Newest Scenario Run as One Snapshot
+
+## Status
+
+Proposed. Written before any code. It amends ADR 0115, decisions 11 and
+13, and the paragraph of its Consequences on shared addresses. Related:
+ADR 0098, ADR 0102, ADR 0103, ADR 0114, ADR 0115.
+
+## Context
+
+The demo page reads eight list routes, one request each. The PostgreSQL
+reader of ADR 0102 takes a pooled connection for each list
+(app/infrastructure/public_read/postgres_public_reader.py, the method
+_read), so each list is read in a transaction of its own. Three problems
+follow.
+
+1. The page can join rows read at different moments. A run recorded, or
+   a heartbeat written, between two of the eight requests gives a job,
+   its events and its refusal that never existed together. Each row
+   passes its schema, so the strict schemas of ADR 0115 cannot see it.
+2. One view of the page costs eight requests at the limiter of ADR 0103,
+   and visitors who share an address share that cost.
+3. The page chooses the run and has to judge whether a list cap removed
+   some of its rows. A page that says every figure is read from the
+   record must not guess whether the record is whole.
+
+Larger limits in ADR 0103 would answer only the second problem, and only
+by weakening the bound that keeps one address from using the budget that
+all visitors share.
+
+## Decision
+
+1. The read port of ADR 0102 gains one method, read_latest_run. It
+   returns one frozen snapshot, or None when no run is recorded. The
+   snapshot holds the newest scenario run by recorded_at, then id; the
+   job of that run; the events of that job; the reclaims and the
+   refusals on the lease of that run; the nodes and the workers; and the
+   time of the read. That time is clock_timestamp() in the first query
+   of the transaction, so it is taken after the snapshot exists; now()
+   is fixed when the transaction begins, which is earlier. A row stamped
+   by an application clock can still differ from it by clock skew. The
+   snapshot holds no list of leases: the leases route has no row at the
+   end of the run (ADR 0115, Consequences), and the lease of the run
+   appears in the run, its reclaims and its refusals.
+2. All of it is read in one transaction that is REPEATABLE READ and READ
+   ONLY, so every row comes from one snapshot of the database. The level
+   is set for that transaction alone with SET TRANSACTION. Nothing set
+   for the read is left on a pooled connection.
+3. The rows of the run are selected by the ids of the run, not taken from
+   a list cut to the newest rows, so no list cap can drop them. Each of
+   these reads has a cap of its own. When one reaches its cap, the reader
+   refuses the snapshot and the route answers as it does for a failed
+   read. The page never receives part of a run.
+4. The nodes and the workers keep the cap and the order of their list
+   routes. As ADR 0115, decision 12, says, they are the cluster at the
+   time of the read, and the snapshot carries that time.
+5. An application service serves the snapshot from a cache held in the
+   process for a short window, which is a named constant, using a clock
+   it is given. While a read is in progress, other requests wait for it
+   and do not start their own, so a burst of visitors causes one read. A
+   failed read is held for the same window, so a failing database is not
+   asked harder as traffic grows. Each process keeps its own cache.
+6. One route, GET /public/run, answers with the snapshot through a strict
+   response model, and with 404 and a fixed body when no run is recorded.
+   Its other failures take the same path as the list routes. It passes
+   through the limiter of ADR 0103, whose constants do not change.
+7. The page reads only this route, one request for one view. In ADR 0115,
+   decision 11 now describes one GET where it says eight, and decision 13
+   is replaced: the server chooses the run and the page filters nothing.
+   The fixture is taken again from a real run, through this route.
+8. Once the page reads only this route, the eight list routes are removed
+   in a later slice of this ADR, so the public app serves nothing that no
+   page uses. The views stay, because the snapshot reads them.
+9. The ADRs name the limits and the window by their constants. Their
+   values live in the code and in the tests that pin them.
+
+## Consequences
+
+One view of the page is one request at the limiter. The rows on the page
+come from one moment of the database. The reads behind the page are
+bounded in each process by the window, not by the number of visitors.
+
+The time on the page can be older than the moment the page loaded by up
+to one window. The page shows the time of the read that the snapshot
+carries.
+
+The response model, the schema of the page and the fixture change
+together, and the fixture has to be taken again. The paragraph of ADR
+0115 on shared addresses no longer describes the page. Nor does its
+paragraph on the schema of the leases route, because the page no longer
+reads that route.
+
+Not claimed: safe to expose.
+
+## Alternatives Considered
+
+Larger limits in ADR 0103. They answer only the cost of a view, and they
+weaken the bound on one address.
+
+One route that runs the eight list reads in separate transactions. It
+lowers the number of requests and keeps the torn reads.
+
+The page sending the eight requests one after another. It is slower and
+keeps the torn reads.
+
+A snapshot written once, when the run is recorded. It cannot change and
+is cheap to serve, but the nodes and the workers are live and would need
+a second read, and the recorder would gain a write path into the public
+data.
+
+HTTP caching in front of the app. No record decides the proxy yet
+(ADR 0106, item 11), so the app cannot rely on one.
+
+## Progress
+
+2026-12-11. Written before any code. The slices, each with its tests
+first: the port method and the PostgreSQL reader, tested as the read
+role; the service with its cache; the route and its response model; the
+fixture taken again; the client and the schemas of the page; the removal
+of the list routes.
+
+Not claimed: safe to expose.
