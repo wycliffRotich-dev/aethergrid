@@ -3,8 +3,9 @@
 ## Status
 
 Proposed. Written before any code. It amends ADR 0115, decisions 11 and
-13, and the paragraph of its Consequences on shared addresses. Related:
-ADR 0098, ADR 0102, ADR 0103, ADR 0114, ADR 0115.
+13, and the paragraph of its Consequences on shared addresses. It also
+amends ADR 0102, decision 1, which gives the port one method per view.
+Related: ADR 0098, ADR 0102, ADR 0103, ADR 0114, ADR 0115.
 
 ## Context
 
@@ -73,6 +74,16 @@ all visitors share.
    page uses. The views stay, because the snapshot reads them.
 9. The ADRs name the limits and the window by their constants. Their
    values live in the code and in the tests that pin them.
+10. The queries of the reader keep the shape that
+    tests/infrastructure/test_public_reader_sql_rules.py holds them to,
+    with these additions, each a fixed string. One SET TRANSACTION
+    statement. One query that reads clock_timestamp() and no relation.
+    For the job, the events, the reclaims and the refusals of the run,
+    one query each that adds a single equality filter on one named
+    column with a bound value, and keeps the named column list, the
+    fixed order that ends with the id and the bound limit. The test
+    names what the package may hold and refuses any other statement,
+    whether or not it is a SELECT.
 
 ## Consequences
 
@@ -118,5 +129,8 @@ first: the port method and the PostgreSQL reader, tested as the read
 role; the service with its cache; the route and its response model; the
 fixture taken again; the client and the schemas of the page; the removal
 of the list routes.
+
+2026-12-11. Decision 10 added after reading the reader and its rules
+test, before any code.
 
 Not claimed: safe to expose.
