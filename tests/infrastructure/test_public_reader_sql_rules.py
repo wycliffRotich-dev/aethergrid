@@ -6,7 +6,8 @@ tests read the source of the package and hold every query to one narrow
 shape: a named column list, one public view, a fixed order that ends with the
 id, and a bound limit. Nothing else is accepted, so a join, a star, a base
 table, a literal limit or a query built from text fails here before any
-database is involved.
+database is involved. ADR 0116, decision 10, adds the fixed statements and
+filters named at the end of this file.
 """
 
 from __future__ import annotations
@@ -168,12 +169,15 @@ def test_there_is_exactly_one_query_per_public_view() -> None:
 
 
 def test_every_select_has_the_narrow_shape() -> None:
-    assert [query for query in queries() if not QUERY.match(query)] == []
+    assert [query for query in queries() if not is_allowed(query)] == []
 
 
 def test_each_column_list_is_the_field_list_of_its_record() -> None:
     for query in queries():
-        match = QUERY.match(query)
+        if query == CLOCK_STATEMENT:
+            continue
+
+        match = QUERY.match(split_filter(query)[0])
         assert match is not None, query
 
         columns = [column.strip().lower() for column in match.group("columns").split(",")]
@@ -184,7 +188,10 @@ def test_each_column_list_is_the_field_list_of_its_record() -> None:
 
 def test_every_order_ends_with_the_id_ascending() -> None:
     for query in queries():
-        match = QUERY.match(query)
+        if query == CLOCK_STATEMENT:
+            continue
+
+        match = QUERY.match(split_filter(query)[0])
         assert match is not None, query
 
         keys = [key.split() for key in match.group("order").lower().split(",")]
@@ -236,3 +243,87 @@ def test_the_shape_accepts_a_query_of_the_right_form(query: str) -> None:
 @pytest.mark.parametrize("query", BAD)
 def test_the_shape_refuses_a_query_of_the_wrong_form(query: str) -> None:
     assert QUERY.match(query) is None
+
+
+# ADR 0116, decision 10. The fixed statements and filters of the run snapshot.
+SET_STATEMENT = "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"
+CLOCK_STATEMENT = "SELECT clock_timestamp()"
+FILTERS = {
+    ("public_jobs", "id"),
+    ("public_events", "aggregate_id"),
+    ("public_lease_reclaims", "lease_id"),
+    ("public_lease_refusals", "lease_id"),
+}
+FILTER = re.compile(
+    r"\s+where\s+(?P<column>[a-z_]+)\s*=\s*%s(?=\s+order\s+by\s)", re.IGNORECASE
+)
+STATEMENT = re.compile(
+    r"^\s*(select|set|show|with|begin|start|commit|rollback|savepoint|lock|do"
+    r"|call|listen|notify|prepare|execute|declare|explain|reset|discard"
+    r"|values|table)\b",
+    re.IGNORECASE,
+)
+
+
+def split_filter(query: str) -> tuple[str, str | None]:
+    match = FILTER.search(query)
+
+    if match is None:
+        return query, None
+
+    return query[: match.start()] + query[match.end() :], match.group("column")
+
+
+def is_allowed(statement: str) -> bool:
+    if statement in (SET_STATEMENT, CLOCK_STATEMENT):
+        return True
+
+    base, column = split_filter(statement)
+    match = QUERY.match(base)
+
+    if match is None:
+        return False
+
+    return column is None or (match.group("view").lower(), column) in FILTERS
+
+
+def statements() -> list[str]:
+    return [text for text in strings() if STATEMENT.match(text)]
+
+
+def test_the_package_holds_no_other_statement() -> None:
+    assert [text for text in statements() if not is_allowed(text)] == []
+
+
+def test_the_package_holds_the_two_fixed_statements() -> None:
+    assert {SET_STATEMENT, CLOCK_STATEMENT} <= set(statements())
+
+
+def test_the_package_filters_exactly_these_views_by_these_columns() -> None:
+    found = set()
+
+    for query in queries():
+        base, column = split_filter(query)
+        match = QUERY.match(base)
+
+        if column is not None and match is not None:
+            found.add((match.group("view").lower(), column))
+
+    assert found == FILTERS
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "SET statement_timeout = 0",
+        "SET ROLE postgres",
+        "RESET ROLE",
+        "SHOW all",
+        "SELECT now()",
+        "SELECT id FROM public_jobs WHERE status = %s ORDER BY id LIMIT %s",
+        "SELECT id FROM public_jobs WHERE id = %s OR true ORDER BY id LIMIT %s",
+        "SELECT id FROM public_leases WHERE id = %s ORDER BY id LIMIT %s",
+    ],
+)
+def test_any_other_statement_is_refused(statement: str) -> None:
+    assert not is_allowed(statement)

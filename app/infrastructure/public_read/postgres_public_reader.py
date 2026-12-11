@@ -13,6 +13,11 @@ raises TypeError, a bool included, and an integer below one raises
 ValueError. A larger limit is cut to MAX_LIMIT, which is read each time a
 call is made.
 
+read_latest_run reads the newest scenario run and its rows in one
+REPEATABLE READ, READ ONLY transaction, so every row is from one snapshot
+(ADR 0116). A read of the run that reaches its cap refuses the whole
+snapshot.
+
 The tenant is never an argument. The views show the one tenant named in the
 scope table of the database (ADR 0098).
 """
@@ -20,8 +25,9 @@ scope table of the database (ADR 0098).
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import TypeVar
+from typing import Any, TypeVar
 
+from psycopg import Connection
 from psycopg.rows import class_row
 from psycopg_pool import ConnectionPool
 
@@ -32,11 +38,16 @@ from app.application.public_read_port import (
     PublicLeaseRecord,
     PublicLeaseRefusalRecord,
     PublicNodeRecord,
+    PublicRunSnapshot,
     PublicScenarioRunRecord,
     PublicWorkerRecord,
+    RunSnapshotRefused,
 )
 
 MAX_LIMIT = 100
+MAX_RUN_EVENTS = 100
+MAX_RUN_RECLAIMS = 20
+MAX_RUN_REFUSALS = 20
 
 _Record = TypeVar("_Record")
 
@@ -106,6 +117,113 @@ _SCENARIO_RUNS = (
 )
 
 
+_SET_SNAPSHOT = "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"
+
+_CLOCK = "SELECT clock_timestamp()"
+
+_RUN_JOB = (
+    "SELECT id, cpu_cores, memory_mib, vram_mib, priority, max_retries, "
+    "retry_count, status, assigned_node_id, submitted_at, started_at, "
+    "completed_at, execution_timeout_seconds "
+    "FROM public_jobs "
+    "WHERE id = %s "
+    "ORDER BY submitted_at DESC, id "
+    "LIMIT %s"
+)
+
+_RUN_EVENTS = (
+    "SELECT id, aggregate_id, aggregate_type, event_type, occurred_at "
+    "FROM public_events "
+    "WHERE aggregate_id = %s "
+    "ORDER BY occurred_at DESC, id "
+    "LIMIT %s"
+)
+
+_RUN_RECLAIMS = (
+    "SELECT id, lease_id, worker_id, job_id, lease_acquired_at, "
+    "lease_expires_at, reclaimed_at, recovered_by "
+    "FROM public_lease_reclaims "
+    "WHERE lease_id = %s "
+    "ORDER BY reclaimed_at DESC, id "
+    "LIMIT %s"
+)
+
+_RUN_REFUSALS = (
+    "SELECT id, lease_id, worker_id, job_id, operation, reason, "
+    "refused_at "
+    "FROM public_lease_refusals "
+    "WHERE lease_id = %s "
+    "ORDER BY refused_at DESC, id "
+    "LIMIT %s"
+)
+
+
+def _rows(
+    conn: Connection[Any],
+    query: str,
+    record: type[_Record],
+    params: tuple[object, ...],
+) -> list[_Record]:
+    with conn.cursor(row_factory=class_row(record)) as cursor:
+        cursor.execute(query, params)
+
+        return cursor.fetchall()
+
+
+def _whole(
+    conn: Connection[Any],
+    query: str,
+    record: type[_Record],
+    key: object,
+    cap: int,
+) -> tuple[_Record, ...]:
+    rows = _rows(conn, query, record, (key, cap))
+
+    if len(rows) >= cap:
+        raise RunSnapshotRefused("a read of the run reached its cap")
+
+    return tuple(rows)
+
+
+def _latest_run(conn: Connection[Any]) -> PublicRunSnapshot | None:
+    conn.execute(_SET_SNAPSHOT)
+    # The first query takes the snapshot, so the clock is read after it.
+    [(read_at,)] = conn.execute(_CLOCK).fetchall()
+    runs = _rows(conn, _SCENARIO_RUNS, PublicScenarioRunRecord, (1,))
+
+    if not runs:
+        return None
+
+    run = runs[0]
+    # The keys of a run guarantee its job.
+    (job,) = _rows(conn, _RUN_JOB, PublicJobRecord, (run.job_id, 1))
+
+    return PublicRunSnapshot(
+        run=run,
+        job=job,
+        events=_whole(
+            conn, _RUN_EVENTS, PublicEventRecord, str(run.job_id), MAX_RUN_EVENTS
+        ),
+        reclaims=_whole(
+            conn,
+            _RUN_RECLAIMS,
+            PublicLeaseReclaimRecord,
+            run.lease_id,
+            MAX_RUN_RECLAIMS,
+        ),
+        refusals=_whole(
+            conn,
+            _RUN_REFUSALS,
+            PublicLeaseRefusalRecord,
+            run.lease_id,
+            MAX_RUN_REFUSALS,
+        ),
+        nodes=tuple(_rows(conn, _NODES, PublicNodeRecord, (MAX_LIMIT,))),
+        workers=tuple(_rows(conn, _WORKERS, PublicWorkerRecord, (MAX_LIMIT,))),
+        read_at=read_at,
+    )
+
+
 def _bounded(limit: object) -> int:
     if isinstance(limit, bool) or not isinstance(limit, int):
         raise TypeError("limit must be an integer")
@@ -150,15 +268,16 @@ class PostgresPublicReader:
     ) -> Sequence[PublicScenarioRunRecord]:
         return self._read(_SCENARIO_RUNS, PublicScenarioRunRecord, limit)
 
+    def read_latest_run(self) -> PublicRunSnapshot | None:
+        with self._pool.connection() as conn, conn.transaction():
+            snapshot = _latest_run(conn)
+
+        return snapshot
+
     def _read(
         self, query: str, record: type[_Record], limit: object
     ) -> list[_Record]:
         bound = _bounded(limit)
 
-        with (
-            self._pool.connection() as conn,
-            conn.cursor(row_factory=class_row(record)) as cursor,
-        ):
-            cursor.execute(query, (bound,))
-
-            return cursor.fetchall()
+        with self._pool.connection() as conn:
+            return _rows(conn, query, record, (bound,))
