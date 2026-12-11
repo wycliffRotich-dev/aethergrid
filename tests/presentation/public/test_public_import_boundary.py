@@ -11,8 +11,8 @@ in the same change that first imports it.
 
 Other application modules are matched by exact module name against a
 separate allowlist: the rate limiter (ADR 0103) and the read port
-(ADR 0102, decision 5). The private repositories and the credential reader
-are forbidden by prefix.
+(ADR 0102, decision 5) and the run service (ADR 0116). The private
+repositories and the credential reader are forbidden by prefix.
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ PACKAGE_DIR = Path(__file__).resolve().parents[3] / "app" / "presentation" / "pu
 
 ALLOWED_SERVICES: frozenset[str] = frozenset()
 ALLOWED_APPLICATION_MODULES: frozenset[str] = frozenset(
-    {"public_rate_limiter", "public_read_port"}
+    {"public_rate_limiter", "public_read_port", "public_run_service"}
 )
 
 

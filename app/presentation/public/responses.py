@@ -24,6 +24,7 @@ from app.application.public_read_port import (
     PublicLeaseRecord,
     PublicLeaseRefusalRecord,
     PublicNodeRecord,
+    PublicRunSnapshot,
     PublicScenarioRunRecord,
     PublicWorkerRecord,
 )
@@ -242,4 +243,32 @@ class PublicScenarioRunResponse(_PublicResponse):
             stale_renew_status=record.stale_renew_status,
             stale_renew_body=record.stale_renew_body,
             recorded_at=record.recorded_at,
+        )
+
+
+class PublicRunResponse(_PublicResponse):
+    run: PublicScenarioRunResponse
+    job: PublicJobResponse
+    events: tuple[PublicEventResponse, ...]
+    reclaims: tuple[PublicLeaseReclaimResponse, ...]
+    refusals: tuple[PublicLeaseRefusalResponse, ...]
+    nodes: tuple[PublicNodeResponse, ...]
+    workers: tuple[PublicWorkerResponse, ...]
+    read_at: datetime
+
+    @classmethod
+    def from_record(cls, record: PublicRunSnapshot) -> PublicRunResponse:
+        return cls(
+            run=PublicScenarioRunResponse.from_record(record.run),
+            job=PublicJobResponse.from_record(record.job),
+            events=tuple(map(PublicEventResponse.from_record, record.events)),
+            reclaims=tuple(
+                map(PublicLeaseReclaimResponse.from_record, record.reclaims)
+            ),
+            refusals=tuple(
+                map(PublicLeaseRefusalResponse.from_record, record.refusals)
+            ),
+            nodes=tuple(map(PublicNodeResponse.from_record, record.nodes)),
+            workers=tuple(map(PublicWorkerResponse.from_record, record.workers)),
+            read_at=record.read_at,
         )
