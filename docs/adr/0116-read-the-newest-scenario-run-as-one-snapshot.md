@@ -133,36 +133,22 @@ of the list routes.
 2026-12-11. Decision 10 added after reading the reader and its rules
 test, before any code.
 
-Not claimed: safe to expose.
+2026-12-11. Slice 2: the cache in front of the snapshot read, tests
+first. The service is PublicRunService in
+app/application/public_run_service.py. It takes the read port and a
+clock. Nothing calls it yet; the route and the wiring come in later
+slices.
 
-2026-12-11. Slice 2: the cache in front of the snapshot read is built,
-tests first. The service is PublicRunService in
-app/application/public_run_service.py, with the exception
-PublicRunUnavailable and the constant RUN_CACHE_WINDOW_SECONDS. It takes
-the read port and a clock. Its 18 tests include two that start threads.
-Nothing calls the service yet: the route and the wiring in the
-composition root are later slices.
+Decision 5 left some points open. They are settled here, each by a test.
+An answer of None is held like a snapshot. A failed read, a refused
+snapshot included, is held for the window. The caller that made the read
+gets the original exception, and callers served from the held failure
+get PublicRunUnavailable, which carries nothing of it. The window starts
+when the read ends, and a clock that steps back counts as expired.
 
-Decision 5 left four points open. They are settled here, each by a
-test. An answer of None, no run recorded, is held for the window like a
-snapshot, so an empty database is not read once per request. A failed
-read is held for the window, and a snapshot refused at its cap counts as
-a failed read. The caller that made the failed read gets the original
-exception, so the log of the route keeps the cause. Every caller served
-from the held failure gets PublicRunUnavailable, which carries no text,
-no cause and no context of the failure. A clock that steps back counts
-as expired.
-
-One lock covers the read, so a burst of requests causes one read and the
-others wait for it. The window starts when the read ends, so a read
-slower than the window cannot leave an entry that is already expired. A
-window that is not positive and finite is refused when the service is
-made. The window is 5.0 seconds. It is a first choice and is not
-measured. A test pins it, so a change of the value is a change of that
-test.
-
-A request that waits for a read holds a server thread, and the gate of
-MAX_READS_IN_FLIGHT in the public app still bounds how many can. The
-route slice has to test that bound with the service in place.
+One read is in progress at a time. A request waits for it no longer than
+RUN_READ_WAIT_SECONDS and then gets PublicRunUnavailable. The window is
+RUN_CACHE_WINDOW_SECONDS. A window or a wait that is not positive and
+finite is refused when the service is made.
 
 Not claimed: safe to expose.

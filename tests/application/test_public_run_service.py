@@ -253,3 +253,52 @@ def test_requests_that_waited_for_a_failed_read_do_not_start_another() -> None:
         PublicRunUnavailable: 4,
     }
     assert port.calls == 1
+
+
+def test_the_wait_for_a_read_in_progress_is_pinned() -> None:
+    from app.application import public_run_service as run_module
+
+    assert run_module.RUN_READ_WAIT_SECONDS == 2.0
+
+
+@pytest.mark.parametrize("wait", [0.0, -1.0, float("inf"), float("nan")])
+def test_a_wait_that_is_not_positive_and_finite_is_refused(wait: float) -> None:
+    with pytest.raises(ValueError):
+        PublicRunService(object(), lambda: 0.0, wait_seconds=wait)
+
+
+def test_a_caller_does_not_wait_for_a_slow_read_without_end() -> None:
+    import threading
+
+    started = threading.Event()
+    release = threading.Event()
+    outcome: list[object] = []
+
+    class SlowPort:
+        def read_latest_run(self) -> None:
+            started.set()
+            release.wait(5.0)
+
+    service = PublicRunService(SlowPort(), lambda: 0.0, wait_seconds=0.05)
+
+    def wait_for_the_run() -> None:
+        try:
+            outcome.append(service.latest_run())
+        except PublicRunUnavailable as error:
+            outcome.append(error)
+
+    leader = threading.Thread(target=service.latest_run)
+    waiter = threading.Thread(target=wait_for_the_run)
+    leader.start()
+    try:
+        assert started.wait(2.0)
+        waiter.start()
+        waiter.join(1.0)
+
+        assert not waiter.is_alive()
+        assert [type(item) for item in outcome] == [PublicRunUnavailable]
+    finally:
+        release.set()
+        leader.join(5.0)
+        if waiter.ident is not None:
+            waiter.join(5.0)
