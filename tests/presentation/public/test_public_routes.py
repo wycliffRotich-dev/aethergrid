@@ -271,7 +271,7 @@ def test_the_stop_signal_check_rejects_what_proves_nothing(
 
 
 def test_the_route_table_of_the_tests_equals_the_public_paths() -> None:
-    assert {route.path for route in ROUTES} == PUBLIC_PATHS - {"/healthz"}
+    assert {route.path for route in ROUTES} == PUBLIC_PATHS - {"/healthz", "/public/run"}
 
 
 DATA_PATHS = sorted(PUBLIC_PATHS - {"/healthz"})

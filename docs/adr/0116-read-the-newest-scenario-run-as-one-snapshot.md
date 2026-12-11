@@ -151,4 +151,12 @@ RUN_READ_WAIT_SECONDS and then gets PublicRunUnavailable. The window is
 RUN_CACHE_WINDOW_SECONDS. A window or a wait that is not positive and
 finite is refused when the service is made.
 
+2026-12-11. Slice 3: GET /public/run, tests first. The response model
+has the parts of the snapshot, built from the models of the list routes.
+The service is made in create_public_app with a monotonic clock, and the
+route passes the same gate and limiter as the others. With no run
+recorded it answers 404 with a fixed body. A failed read is logged by
+the request that made it; requests served from the held failure write no
+traceback.
+
 Not claimed: safe to expose.

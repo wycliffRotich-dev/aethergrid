@@ -20,6 +20,7 @@ from app.application.public_read_port import (
     PublicLeaseRecord,
     PublicLeaseRefusalRecord,
     PublicNodeRecord,
+    PublicRunSnapshot,
     PublicScenarioRunRecord,
     PublicWorkerRecord,
 )
@@ -38,6 +39,7 @@ PUBLIC_PATHS = {
     "/public/lease-refusals",
     "/public/leases",
     "/public/nodes",
+    "/public/run",
     "/public/scenario-runs",
     "/public/workers",
 }
@@ -70,6 +72,7 @@ class FakePublicReader:
         lease_reclaims: Sequence[PublicLeaseReclaimRecord] = (),
         lease_refusals: Sequence[PublicLeaseRefusalRecord] = (),
         scenario_runs: Sequence[PublicScenarioRunRecord] = (),
+        run_snapshot: PublicRunSnapshot | None = None,
         error: BaseException | None = None,
     ) -> None:
         self.nodes = nodes
@@ -80,6 +83,7 @@ class FakePublicReader:
         self.lease_reclaims = lease_reclaims
         self.lease_refusals = lease_refusals
         self.scenario_runs = scenario_runs
+        self.run_snapshot = run_snapshot
         self.error = error
         self.calls: list[tuple[str, int]] = []
 
@@ -120,6 +124,14 @@ class FakePublicReader:
         self, limit: int
     ) -> Sequence[PublicScenarioRunRecord]:
         return self._answer("list_scenario_runs", limit, self.scenario_runs)
+
+    def read_latest_run(self) -> PublicRunSnapshot | None:
+        self.calls.append(("read_latest_run", 0))
+
+        if self.error is not None:
+            raise self.error
+
+        return self.run_snapshot
 
 
 def node(**changes: Any) -> PublicNodeRecord:
@@ -232,3 +244,17 @@ def scenario_run(**changes: Any) -> PublicScenarioRunRecord:
         "recorded_at": NOW + timedelta(seconds=8),
     }
     return PublicScenarioRunRecord(**{**values, **changes})
+
+
+def run_snapshot(**changes: Any) -> PublicRunSnapshot:
+    values: dict[str, Any] = {
+        "run": scenario_run(),
+        "job": job(),
+        "events": (event(),),
+        "reclaims": (lease_reclaim(),),
+        "refusals": (lease_refusal(),),
+        "nodes": (node(),),
+        "workers": (worker(),),
+        "read_at": LATER,
+    }
+    return PublicRunSnapshot(**{**values, **changes})
