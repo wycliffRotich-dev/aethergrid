@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 
 import type { LoadResult } from "./client";
 import { COPY } from "./copy";
+import { Dashboard } from "./Dashboard";
 import { isValidMoment } from "./format";
 import { Header } from "./Header";
+import { Hero } from "./Hero";
 
 // The load is started by the caller, so one view of the page is one request
 // even when React runs an effect twice.
@@ -28,8 +30,10 @@ export function App({ result }: { result: Promise<LoadResult> }) {
   }
   if (!isValidMoment(loaded.snapshot.run.recorded_at)) return <p role="status">{COPY.unreadable}</p>;
   return (
-    <main className="mx-auto max-w-7xl p-6">
+    <main className="flex min-h-screen w-full flex-col gap-3 px-6 py-3">
       <Header recordedAt={loaded.snapshot.run.recorded_at} />
+      <Hero />
+      <Dashboard snapshot={loaded.snapshot} />
     </main>
   );
 }
