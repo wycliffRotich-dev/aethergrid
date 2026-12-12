@@ -18,6 +18,22 @@ const demoSources = import.meta.glob<string>("../demo/**/*.{ts,tsx}", {
 
 const page = Object.values(htmlFiles)[0] ?? "";
 
+// The page is read with an HTML parser, as a browser reads it.
+const scriptsOf = (html: string) => [...new DOMParser().parseFromString(html, "text/html").querySelectorAll("script")];
+
+describe("the script check", () => {
+  it.each([
+    "<script>x()</script >",
+    "<script>x()</script\n>",
+    '<script>x()</script data-a="1">',
+    "<script>x()",
+  ])("counts a second script written as %j", (second) => {
+    const altered = page.replace("</body>", `${second}</body>`);
+    expect(altered).not.toBe(page);
+    expect(scriptsOf(altered)).toHaveLength(2);
+  });
+});
+
 describe("demo.html", () => {
   it("is found, so the checks below cannot pass on an empty glob", () => {
     expect(Object.keys(htmlFiles)).toHaveLength(1);
@@ -26,14 +42,16 @@ describe("demo.html", () => {
 
   it("loads one module script, the entry of the demo", () => {
     expect(page).not.toBe("");
-    const scripts = [...page.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
-    expect(scripts.map((m) => m[1])).toEqual([' type="module" src="/src/demo/main.tsx"']);
+    const scripts = scriptsOf(page);
+    expect(scripts.map((s) => [...s.attributes].map((a) => `${a.name}=${a.value}`))).toEqual([
+      ["type=module", "src=/src/demo/main.tsx"],
+    ]);
   });
 
   it("holds no inline script", () => {
     expect(page).not.toBe("");
-    const scripts = [...page.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
-    expect(scripts.map((m) => m[2])).toEqual([""]);
+    const scripts = scriptsOf(page);
+    expect(scripts.map((s) => s.textContent)).toEqual([""]);
   });
 
   it("refers to no other host", () => {
