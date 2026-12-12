@@ -135,6 +135,8 @@ jobs:
         run: npm run test -- --run
       - name: Build
         run: npm run build
+      - name: Build the demo
+        run: npm run build:demo
 
   changes:
     # Tells the e2e job whether a pull request touches the frontend or
