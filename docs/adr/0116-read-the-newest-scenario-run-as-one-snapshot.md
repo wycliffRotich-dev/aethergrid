@@ -159,4 +159,15 @@ recorded it answers 404 with a fixed body. A failed read is logged by
 the request that made it; requests served from the held failure write no
 traceback.
 
+2026-12-12. Slice 4: the fixture is taken again, through GET
+/public/run. A run of the lease scenario was played and recorded on a
+scratch database, the public app read it as the public role, and the
+file realRunSnapshot.ts is that response, byte for byte as data. Its
+sha256 is
+72d373397e0592825485a1f1ed1fd33e8f9653d256f346fe8fc4433ca64dd56d. No row
+was written by hand. A test pins its shape, the ties of its rows to the
+run, the order of its moments and the absence of a tenant, a key and the
+words usage and utilization. The fixture of the eight list routes stays
+until the client and the schemas move to this one.
+
 Not claimed: safe to expose.
