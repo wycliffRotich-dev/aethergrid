@@ -63,7 +63,7 @@ const CLEAN: Clean[] = [
       'import { createRoot } from "react-dom/client";',
       'import { z } from "zod";',
       'import type { Run } from "../schemas";',
-      'import { realRun } from "../fixtures/realRun";',
+      'import { realRunSnapshot } from "../fixtures/realRunSnapshot";',
       'import "../demo.css";',
     ].join("\n"),
   },
@@ -109,7 +109,7 @@ const demoFiles = Object.entries(sources).map(([key, text]) => ({
 
 describe("the real src/demo tree", () => {
   it("is found, so the scan below cannot pass on an empty glob", () => {
-    expect(demoFiles.some((f) => f.file === "src/demo/fixtures/realRun.ts")).toBe(true);
+    expect(demoFiles.some((f) => f.file === "src/demo/fixtures/realRunSnapshot.ts")).toBe(true);
   });
 
   it("obeys the boundary in every file", () => {

@@ -1,15 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { realRun } from "./fixtures/realRun";
+import { realRunSnapshot } from "./fixtures/realRunSnapshot";
 import {
   eventSchema,
   jobSchema,
-  leaseSchema,
   nodeSchema,
   parseRefusalBody,
   reclaimSchema,
   refusalSchema,
-  runSchema,
+  runSnapshotSchema,
   scenarioRunSchema,
   workerSchema,
 } from "./schemas";
@@ -22,32 +21,21 @@ type Row = Record<string, unknown>;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const STAMP = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/;
 
-// The real run ends with no active lease, so the leases route has no row to read.
-// This row is built from ADR 0098 decision 2, using real ids and times.
-const syntheticLease: Row = {
-  id: realRun.events[0].id,
-  worker_id: realRun.workers[0].id,
-  job_id: realRun.jobs[0].id,
-  acquired_at: realRun["lease-reclaims"][0].lease_acquired_at,
-  expires_at: realRun["lease-reclaims"][0].lease_expires_at,
-};
-
 // From PublicJobResponse and PublicWorkerResponse in
 // app/presentation/public/responses.py: these may be null.
 const NULLABLE: Record<string, string[]> = {
-  jobs: ["assigned_node_id", "started_at", "completed_at", "execution_timeout_seconds"],
+  job: ["assigned_node_id", "started_at", "completed_at", "execution_timeout_seconds"],
   workers: ["running_job_id"],
 };
 
-const CASES: { route: string; schema: Schema; row: Row }[] = [
-  { route: "nodes", schema: nodeSchema, row: { ...realRun.nodes[0] } },
-  { route: "jobs", schema: jobSchema, row: { ...realRun.jobs[0] } },
-  { route: "workers", schema: workerSchema, row: { ...realRun.workers[0] } },
-  { route: "events", schema: eventSchema, row: { ...realRun.events[0] } },
-  { route: "lease-reclaims", schema: reclaimSchema, row: { ...realRun["lease-reclaims"][0] } },
-  { route: "lease-refusals", schema: refusalSchema, row: { ...realRun["lease-refusals"][0] } },
-  { route: "scenario-runs", schema: scenarioRunSchema, row: { ...realRun["scenario-runs"][0] } },
-  { route: "leases (synthetic row, ADR 0098 decision 2)", schema: leaseSchema, row: syntheticLease },
+const CASES: { part: string; schema: Schema; row: Row }[] = [
+  { part: "run", schema: scenarioRunSchema, row: { ...realRunSnapshot.run } },
+  { part: "job", schema: jobSchema, row: { ...realRunSnapshot.job } },
+  { part: "events", schema: eventSchema, row: { ...realRunSnapshot.events[0] } },
+  { part: "reclaims", schema: reclaimSchema, row: { ...realRunSnapshot.reclaims[0] } },
+  { part: "refusals", schema: refusalSchema, row: { ...realRunSnapshot.refusals[0] } },
+  { part: "nodes", schema: nodeSchema, row: { ...realRunSnapshot.nodes[0] } },
+  { part: "workers", schema: workerSchema, row: { ...realRunSnapshot.workers[0] } },
 ];
 
 const without = (row: Row, key: string): Row => {
@@ -58,7 +46,7 @@ const without = (row: Row, key: string): Row => {
 
 const mismatch = (value: unknown): unknown => (typeof value === "string" ? 42 : "not-the-right-type");
 
-describe.each(CASES)("$route", ({ route, schema, row }) => {
+describe.each(CASES)("$part", ({ part, schema, row }) => {
   it("accepts the row as the route returned it", () => {
     expect(schema.safeParse(row).success).toBe(true);
   });
@@ -73,7 +61,7 @@ describe.each(CASES)("$route", ({ route, schema, row }) => {
   });
 
   it("rejects a wrong type, or a null where a value always exists, in any field", () => {
-    const nullable = NULLABLE[route] ?? [];
+    const nullable = NULLABLE[part] ?? [];
     const accepted = Object.keys(row).filter((key) => {
       const wrongs = nullable.includes(key) ? [mismatch(row[key])] : [mismatch(row[key]), null];
       return wrongs.some((wrong) => schema.safeParse({ ...row, [key]: wrong }).success);
@@ -98,51 +86,84 @@ describe.each(CASES)("$route", ({ route, schema, row }) => {
 
 describe("fields the route may return as null", () => {
   it("accepts a job that has not started: no node and no times", () => {
-    const row = { ...realRun.jobs[0], assigned_node_id: null, started_at: null, completed_at: null };
+    const row = { ...realRunSnapshot.job, assigned_node_id: null, started_at: null, completed_at: null };
     expect(jobSchema.safeParse(row).success).toBe(true);
   });
 
   it("accepts a worker that is running a job", () => {
-    const row = { ...realRun.workers[1], running_job_id: realRun.jobs[0].id };
+    const row = { ...realRunSnapshot.workers[1], running_job_id: realRunSnapshot.job.id };
     expect(workerSchema.safeParse(row).success).toBe(true);
   });
 
   it("accepts a job with no execution timeout", () => {
-    const row = { ...realRun.jobs[0], execution_timeout_seconds: null };
+    const row = { ...realRunSnapshot.job, execution_timeout_seconds: null };
     expect(jobSchema.safeParse(row).success).toBe(true);
   });
 });
 
-describe("the whole run", () => {
-  it("accepts the recorded run", () => {
-    expect(runSchema.safeParse(realRun).success).toBe(true);
+describe("the whole snapshot", () => {
+  const whole: Row = { ...realRunSnapshot };
+  const accepts = (value: unknown): boolean => runSnapshotSchema.safeParse(value).success;
+
+  it("accepts the recorded snapshot", () => {
+    expect(accepts(whole)).toBe(true);
   });
 
-  it("rejects a route that is not one of the eight", () => {
-    expect(runSchema.safeParse({ ...realRun, tenants: [] }).success).toBe(false);
+  it.each(["leases", "tenants"])("rejects the extra part %s", (key) => {
+    expect(accepts(whole)).toBe(true);
+    expect(accepts({ ...whole, [key]: [] })).toBe(false);
   });
 
-  it("rejects a run with a route missing", () => {
-    expect(runSchema.safeParse(without({ ...realRun }, "jobs")).success).toBe(false);
+  it("rejects a snapshot with any part missing", () => {
+    expect(accepts(whole)).toBe(true);
+    expect(Object.keys(whole).filter((key) => accepts(without(whole, key)))).toEqual([]);
+  });
+
+  it("rejects a private column inside any part", () => {
+    expect(accepts(whole)).toBe(true);
+    const accepted = CASES.filter(({ part, row }) => {
+      const leaked = { ...row, tenant_id: "x" };
+      const value = Array.isArray(whole[part]) ? [leaked] : leaked;
+      return accepts({ ...whole, [part]: value });
+    });
+    expect(accepted.map(({ part }) => part)).toEqual([]);
+  });
+
+  it("rejects a part that is null, or a list where one row belongs and the reverse", () => {
+    expect(accepts(whole)).toBe(true);
+    const accepted = CASES.filter(({ part, row }) => {
+      const swapped = Array.isArray(whole[part]) ? row : [row];
+      return [swapped, null].some((wrong) => accepts({ ...whole, [part]: wrong }));
+    });
+    expect(accepted.map(({ part }) => part)).toEqual([]);
+  });
+
+  it("rejects a time of read that is not UTC", () => {
+    expect(accepts(whole)).toBe(true);
+    for (const wrong of ["2026-12-12T09:00:00+03:00", 42, null]) {
+      expect(accepts({ ...whole, read_at: wrong })).toBe(false);
+    }
   });
 });
 
 describe("the recorded run agrees with itself", () => {
-  const run = realRun["scenario-runs"][0];
-  const reclaim = realRun["lease-reclaims"][0];
-  const refusal = realRun["lease-refusals"][0];
+  const { run, job, events } = realRunSnapshot;
+  const reclaim = realRunSnapshot.reclaims[0];
+  const refusal = realRunSnapshot.refusals[0];
+  const timesOf = (type: string): string[] =>
+    events.filter((event) => event.event_type === type).map((event) => event.occurred_at);
 
-  it("names the same job, lease and moments on every route", () => {
-    expect(run.job_id).toBe(realRun.jobs[0].id);
+  it("names the same job, lease and moments in every part", () => {
+    expect(run.job_id).toBe(job.id);
     expect(run.lease_id).toBe(reclaim.lease_id);
     expect(run.lease_id).toBe(refusal.lease_id);
     expect(run.lease_acquired_at).toBe(reclaim.lease_acquired_at);
     expect(run.lease_expires_at).toBe(reclaim.lease_expires_at);
     expect(run.reclaimed_at).toBe(reclaim.reclaimed_at);
     expect(run.refused_at).toBe(refusal.refused_at);
-    expect(run.job_created_at).toBe(realRun.events[0].occurred_at);
-    expect(run.second_lease_acquired_at).toBe(realRun.events[6].occurred_at);
-    expect(run.completed_at).toBe(realRun.events[9].occurred_at);
+    expect(timesOf("JobCreated")).toEqual([run.job_created_at]);
+    expect(timesOf("LeaseAcquired")).toContain(run.second_lease_acquired_at);
+    expect(timesOf("JobCompleted")).toEqual([run.completed_at]);
   });
 
   it("puts the eight moments in order", () => {
@@ -167,10 +188,10 @@ describe("the recorded run agrees with itself", () => {
 });
 
 describe("parseRefusalBody", () => {
-  const stored = realRun["scenario-runs"][0].stale_renew_body;
+  const stored = realRunSnapshot.run.stale_renew_body;
 
   it("returns the detail of the stored body", () => {
-    const worker = realRun["lease-refusals"][0].worker_id;
+    const worker = realRunSnapshot.refusals[0].worker_id;
     expect(parseRefusalBody(stored)).toEqual({ detail: `Worker '${worker}' does not own an active lease.` });
   });
 

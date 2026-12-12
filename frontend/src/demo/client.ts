@@ -1,26 +1,11 @@
-// The demo's only door to the network (ADR 0115). It reads the eight public
-// routes of one origin, once each, with no headers, no credentials and no
-// retry, and returns the run only when every route passes its schema. A
-// failure names the route and, for a refused status, the status. It never
-// carries response text or an error message. Each body is read up to
+// The demo's only door to the network (ADR 0115, ADR 0116). It reads GET
+// /public/run from one origin, once, with no headers, no credentials and no
+// retry, and returns the snapshot only when it passes its strict schema. A
+// failure carries a reason and, for a refused status, the status. It never
+// carries response text or an error message. The body is read up to
 // MAX_BODY_BYTES and no further.
 
-import type { z } from "zod";
-
-import { runSchema, type Run } from "./schemas";
-
-export const ROUTES = [
-  "nodes",
-  "jobs",
-  "workers",
-  "leases",
-  "events",
-  "lease-reclaims",
-  "lease-refusals",
-  "scenario-runs",
-] as const;
-
-export type Route = (typeof ROUTES)[number];
+import { runSnapshotSchema, type RunSnapshot } from "./schemas";
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -31,13 +16,11 @@ export interface LoadOptions {
 
 export type LoadFailure =
   | { ok: false; reason: "base-url" }
-  | { ok: false; reason: "network"; route: Route }
-  | { ok: false; reason: "status"; route: Route; status: number }
-  | { ok: false; reason: "shape"; route: Route };
+  | { ok: false; reason: "network" }
+  | { ok: false; reason: "status"; status: number }
+  | { ok: false; reason: "shape" };
 
-export type LoadResult = { ok: true; run: Run; fetchedAt: string } | LoadFailure;
-
-type RouteOutcome = { ok: true; rows: unknown } | LoadFailure;
+export type LoadResult = { ok: true; snapshot: RunSnapshot; fetchedAt: string } | LoadFailure;
 
 const TIME_LIMIT_MS = 10_000;
 export const MAX_BODY_BYTES = 1_048_576;
@@ -101,10 +84,15 @@ async function readBody(response: Response): Promise<BodyRead> {
   return { ok: true, text };
 }
 
-async function readRoute(origin: string, route: Route, doFetch: FetchLike): Promise<RouteOutcome> {
+export async function loadRun(baseUrl: string, options: LoadOptions = {}): Promise<LoadResult> {
+  const origin = originOf(baseUrl);
+  if (origin === null) return { ok: false, reason: "base-url" };
+  const doFetch: FetchLike = options.fetch ?? ((url, init) => fetch(url, init));
+  const now = options.now ?? (() => new Date());
+
   let response: Response;
   try {
-    response = await doFetch(`${origin}/public/${route}`, {
+    response = await doFetch(`${origin}/public/run`, {
       method: "GET",
       credentials: "omit",
       redirect: "error",
@@ -113,52 +101,19 @@ async function readRoute(origin: string, route: Route, doFetch: FetchLike): Prom
       signal: AbortSignal.timeout(TIME_LIMIT_MS),
     });
   } catch {
-    return { ok: false, reason: "network", route };
+    return { ok: false, reason: "network" };
   }
-  if (!response.ok) return { ok: false, reason: "status", route, status: response.status };
+  if (!response.ok) return { ok: false, reason: "status", status: response.status };
 
   const read = await readBody(response);
-  if (!read.ok) {
-    return read.reason === "network"
-      ? { ok: false, reason: "network", route }
-      : { ok: false, reason: "shape", route };
-  }
-  const text = read.text;
+  if (!read.ok) return { ok: false, reason: read.reason };
   let body: unknown;
   try {
-    body = JSON.parse(text);
+    body = JSON.parse(read.text);
   } catch {
-    return { ok: false, reason: "shape", route };
+    return { ok: false, reason: "shape" };
   }
-  const schema: z.ZodType = runSchema.shape[route];
-  const parsed = schema.safeParse(body);
-  return parsed.success ? { ok: true, rows: parsed.data } : { ok: false, reason: "shape", route };
-}
-
-export async function loadRun(baseUrl: string, options: LoadOptions = {}): Promise<LoadResult> {
-  const origin = originOf(baseUrl);
-  if (origin === null) return { ok: false, reason: "base-url" };
-  const doFetch: FetchLike = options.fetch ?? ((url, init) => fetch(url, init));
-  const now = options.now ?? (() => new Date());
-
-  // All eight are sent together and each settles to an outcome, so one
-  // failure never stops the others from being sent. The first failure in
-  // route order is the one reported.
-  const outcomes = await Promise.all(
-    ROUTES.map(async (route) => [route, await readRoute(origin, route, doFetch)] as const),
-  );
-  const rows: Record<string, unknown> = {};
-  for (const [route, outcome] of outcomes) {
-    if (!outcome.ok) return outcome;
-    rows[route] = outcome.rows;
-  }
-
-  // Every key passed its own schema above, so this parse only types the
-  // run. It cannot fail while runSchema holds no rule across routes.
-  const run = runSchema.safeParse(rows);
-  if (!run.success) {
-    const failing = new Set(run.error.issues.map((issue) => issue.path[0]));
-    return { ok: false, reason: "shape", route: ROUTES.find((r) => failing.has(r)) ?? "scenario-runs" };
-  }
-  return { ok: true, run: run.data, fetchedAt: now().toISOString() };
+  const parsed = runSnapshotSchema.safeParse(body);
+  if (!parsed.success) return { ok: false, reason: "shape" };
+  return { ok: true, snapshot: parsed.data, fetchedAt: now().toISOString() };
 }
