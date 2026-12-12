@@ -2,9 +2,10 @@
 
 ## Status
 
-Proposed. Written before any code. It amends ADR 0115, decisions 11 and
-13, and the paragraph of its Consequences on shared addresses. It also
-amends ADR 0102, decision 1, which gives the port one method per view.
+Proposed. Written before any code. It amends ADR 0115, decisions 2,
+3, 11 and 13, and the paragraph of its Consequences on shared
+addresses. It also amends ADR 0102, decision 1, which gives the port
+one method per view.
 Related: ADR 0098, ADR 0102, ADR 0103, ADR 0114, ADR 0115.
 
 ## Context
@@ -169,5 +170,20 @@ was written by hand. A test pins its shape, the ties of its rows to the
 run, the order of its moments and the absence of a tenant, a key and the
 words usage and utilization. The fixture of the eight list routes stays
 until the client and the schemas move to this one.
+
+2026-12-12. Slice 5: the client and the schemas of the page move to GET
+/public/run, tests first. The client sends one request for one view. A
+failure carries a reason and, for a refused status, the status, and no
+longer a route. A success carries the snapshot and the time it was
+fetched. The schema of the snapshot is strict in every part and holds no
+list of leases. The rules of the request in ADR 0115, decision 11, are
+unchanged. MAX_BODY_BYTES is unchanged and now bounds the whole answer.
+
+The fixture of the eight list routes is removed, and so is the schema of
+the leases route with its row made by hand. ADR 0115, decision 2, now
+names realRunSnapshot.ts, and decision 3 now describes one strict schema
+for the snapshot, built from the row schemas. The Status above is
+widened to say so. Tests were added for the time limit, an answer with
+no body, bytes that are not UTF-8 and a body stream that breaks.
 
 Not claimed: safe to expose.

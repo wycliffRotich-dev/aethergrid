@@ -1,4 +1,4 @@
-// Strict schemas for the eight public routes the demo reads (ADR 0098, ADR 0114).
+// Strict schemas for what the demo reads from GET /public/run (ADR 0098, ADR 0116).
 // Every object is strict: a field the schema does not name fails the parse, so a
 // column that is added to a route later never reaches the page unseen.
 //
@@ -53,14 +53,6 @@ export const workerSchema = z.strictObject({
   last_seen_at: moment,
 });
 
-export const leaseSchema = z.strictObject({
-  id,
-  worker_id: id,
-  job_id: id,
-  acquired_at: moment,
-  expires_at: moment,
-});
-
 export const eventSchema = z.strictObject({
   id,
   aggregate_id: id,
@@ -108,18 +100,20 @@ export const scenarioRunSchema = z.strictObject({
   recorded_at: moment,
 });
 
-export const runSchema = z.strictObject({
-  nodes: z.array(nodeSchema),
-  jobs: z.array(jobSchema),
-  workers: z.array(workerSchema),
-  leases: z.array(leaseSchema),
+// The whole answer of GET /public/run (ADR 0116). It holds no list of leases.
+export const runSnapshotSchema = z.strictObject({
+  run: scenarioRunSchema,
+  job: jobSchema,
   events: z.array(eventSchema),
-  "lease-reclaims": z.array(reclaimSchema),
-  "lease-refusals": z.array(refusalSchema),
-  "scenario-runs": z.array(scenarioRunSchema),
+  reclaims: z.array(reclaimSchema),
+  refusals: z.array(refusalSchema),
+  nodes: z.array(nodeSchema),
+  workers: z.array(workerSchema),
+  read_at: moment,
 });
 
-export type Run = z.infer<typeof runSchema>;
+export type RunSnapshot = z.infer<typeof runSnapshotSchema>;
+
 export type ScenarioRun = z.infer<typeof scenarioRunSchema>;
 
 export interface RefusalBody {
