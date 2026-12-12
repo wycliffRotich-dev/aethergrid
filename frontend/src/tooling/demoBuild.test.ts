@@ -142,3 +142,21 @@ describe("the build variable", () => {
     expect(prefix !== undefined && name?.startsWith(prefix) === true).toBe(true);
   });
 });
+
+describe("the look of the page", () => {
+  it("is a dark page", () => {
+    expect(css).toContain("color-scheme: dark;");
+  });
+});
+
+const appSource =
+  Object.values(
+    import.meta.glob<string>("../demo/App.tsx", { query: "?raw", import: "default", eager: true }),
+  )[0] ?? "";
+
+describe("the width of the page", () => {
+  it("is not capped", () => {
+    expect(appSource).not.toBe("");
+    expect(appSource).not.toMatch(/max-w-/);
+  });
+});

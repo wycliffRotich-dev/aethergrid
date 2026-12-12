@@ -1,3 +1,19 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background-color: #040a24;
+  }
+
+  body {
+    min-height: 100vh;
+    color: #e2e8f0;
+    background-image:
+      radial-gradient(60rem 24rem at 0% 10%, rgb(37 99 235 / 0.35), transparent 70%),
+      radial-gradient(60rem 24rem at 100% 10%, rgb(124 58 237 / 0.35), transparent 70%);
+    background-repeat: no-repeat;
+  }
+}
