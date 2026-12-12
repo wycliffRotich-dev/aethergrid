@@ -9,7 +9,7 @@
 import { z } from "zod";
 
 const id = z.uuid();
-const moment = z.iso.datetime();
+export const moment = z.iso.datetime();
 const count = z.int();
 const text = z.string().min(1);
 
