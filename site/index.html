@@ -38,7 +38,7 @@
 <p class="lede">AetherGrid is an open-source control plane that detects failed workers and recovers their work safely. I help teams building AI infrastructure apply the same discipline.</p>
 </div>
 <div class="showcase">
-<div class="photo-wrap"><img class="hero-photo" src="assets/datacenter.webp" width="690" height="529" alt="A data center aisle between two rows of server racks lit in blue" decoding="async"><a class="btn small photo-cta" href="https://aethergrid-dashboard.onrender.com">Open the live dashboard</a></div>
+<div class="photo-wrap"><img class="hero-photo" src="assets/datacenter.webp" width="690" height="529" alt="A data center aisle between two rows of server racks lit in blue" decoding="async"><a class="btn small photo-cta" href="https://demo.aethergrid.co.ke">See a recorded run</a></div>
 <div class="demo">
 <svg id="dc" viewBox="0 0 500 350" role="img" aria-label="A row of five server racks with blinking status lights. One server holds a job, marked with an orange frame."></svg>
 <p class="status" id="status" aria-live="polite"></p>
@@ -50,7 +50,7 @@
 </div>
 </div>
 <div class="cta">
-<a class="btn" href="https://aethergrid-dashboard.onrender.com">See it running</a>
+<a class="btn" href="https://demo.aethergrid.co.ke">See a recorded run</a>
 </div>
 </div>
 
@@ -137,7 +137,7 @@
 <a href="https://github.com/wycliffRotich-dev/aethergrid/releases">Releases</a>
 <a href="https://github.com/wycliffRotich-dev/aethergrid/tree/main/docs/adr">Decision records</a>
 <a href="https://github.com/wycliffRotich-dev/aethergrid#readme">Run it yourself</a>
-<a href="https://aethergrid-dashboard.onrender.com">Live dashboard</a>
+<a href="https://demo.aethergrid.co.ke">Recorded run</a>
 </div>
 </div>
 </section>
@@ -185,7 +185,7 @@
 <details><summary>What is AetherGrid?</summary><p>An open-source control plane that keeps AI workloads running when machines fail. It schedules jobs, gives each one a clear owner and recovers work automatically.</p></details>
 <details><summary>What happens when a machine fails mid-job?</summary><p>The system notices and recovers. Every job is owned through a renewable lease, and when a worker stops renewing it, reconciliation returns the job to a healthy worker. Nobody has to be paged for the routine case.</p></details>
 <details><summary>How do you prevent duplicated work?</summary><p>Ownership is explicit. Each job has one authorized owner at a time, and recovery is designed so a reclaimed job is not left with two owners.</p></details>
-<details><summary>Can we see it working before we commit?</summary><p>Yes. A live dashboard is available today and the full source is public. A scoped pilot lets you see it on your own workloads.</p></details>
+<details><summary>Can we see it working before we commit?</summary><p>Yes. A recorded run of the lease scenario is online, and the full source is public. A scoped pilot lets you see it on your own workloads.</p></details>
 <details><summary>Can we inspect the design and the code?</summary><p>Completely. The source, releases and written architecture decisions are open, so your engineers can verify every claim for themselves.</p></details>
 <details><summary>How is access controlled between teams?</summary><p>Scoped API keys and tenant isolation keep each team’s jobs, nodes and workers separate.</p></details>
 <details><summary>Will it fit our existing stack?</summary><p>Yes. AetherGrid focuses on execution ownership and recovery, so it is designed to work alongside tools like Kubernetes, Ray and Temporal rather than replace them.</p></details>
