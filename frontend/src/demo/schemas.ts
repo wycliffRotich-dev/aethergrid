@@ -8,6 +8,10 @@
 
 import { z } from "zod";
 
+// Parsers are not built from strings (ADR 0119). Keep this above the
+// first schema.
+z.config({ jitless: true });
+
 const id = z.uuid();
 export const moment = z.iso.datetime();
 const count = z.int();
