@@ -3,7 +3,7 @@ export const COPY = {
   logoName: "AetherGrid",
   subject: "Lease fencing \u2022 ADR 0113",
   recordedRun: "Recorded run",
-  summary: "One recorded run of the lease scenario through the API. Worker A stopped renewing, its lease expired, worker B finished the job, and A\u2019s late renew was refused. Every figure below is read from GET /public/run.",
+  summary: "One recorded run of the lease scenario through the API. Worker A stopped renewing, its lease expired, worker B finished the job, and A\u2019s late renew was refused. Every figure below is read from a recorded response of GET /public/run.",
   timeline: "The run, on one clock",
   refusal: "The refusal, as stored",
   cluster: "Cluster and job",

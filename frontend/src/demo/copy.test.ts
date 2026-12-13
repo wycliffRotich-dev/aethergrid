@@ -22,4 +22,12 @@ describe("the copy deck", () => {
     expect(lines.length).toBeGreaterThan(0);
     expect(lines.filter((line) => BANNED.some((phrase) => phrase.test(line)))).toEqual([]);
   });
+
+  it("says the figures are read from a recorded response", () => {
+    expect(COPY.summary).toContain("read from a recorded response of GET /public/run");
+  });
+
+  it("does not describe the figures as read live", () => {
+    expect(lines.filter((line) => /\blive\b|read from GET/i.test(line))).toEqual([]);
+  });
 });

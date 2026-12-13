@@ -164,6 +164,7 @@ Every non-obvious decision in this codebase, why a domain rule lives where it do
 - [**ADR 0116 - Read the Newest Scenario Run as One Snapshot**](docs/adr/0116-read-the-newest-scenario-run-as-one-snapshot.md): Proposed. The demo page reads one route that returns the newest recorded run, its rows and the cluster from one read-only transaction, served from a short per-process cache, in place of eight list routes read in separate transactions. Amends ADR 0115, decisions 11 and 13.
 - [**ADR 0117 - Give the Demo Page Its Own Entry and Build**](docs/adr/0117-give-the-demo-page-its-own-entry-and-build.md): Proposed. The demo page gets its own HTML entry, its own build configuration and its own output directory, and reads its API origin from one build variable. The console is not changed.
 - [**ADR 0118 - Replace the Limits Block With the Checks at the Lease**](docs/adr/0118-replace-the-limits-block-with-the-checks-at-the-lease.md): Proposed. The demo page replaces its block about what it leaves out with a panel of the checks the code makes at the lease, worded from the code.
+- [**ADR 0119 - Publish the Demo Page as Static Files**](docs/adr/0119-publish-the-demo-page-as-static-files.md): Proposed. The demo page is published as static files, with the recorded response of GET /public/run served beside it, a file of security headers and a favicon.
 
 The index above is the fastest way to see how each part of the system was decided.
 

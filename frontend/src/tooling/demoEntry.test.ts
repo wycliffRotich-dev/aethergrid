@@ -17,6 +17,7 @@ const demoSources = import.meta.glob<string>("../demo/**/*.{ts,tsx}", {
 });
 
 const page = Object.values(htmlFiles)[0] ?? "";
+const faviconFiles = import.meta.glob("../demo/assets/favicon.ico");
 
 // The page is read with an HTML parser, as a browser reads it.
 const scriptsOf = (html: string) => [...new DOMParser().parseFromString(html, "text/html").querySelectorAll("script")];
@@ -84,5 +85,18 @@ describe("the build variable", () => {
       .map(([key]) => key.replace("../demo/", "src/demo/"))
       .sort();
     expect(readers).toEqual(["src/demo/main.tsx"]);
+  });
+});
+
+describe("the favicon", () => {
+  it("is linked once, from the assets of the demo", () => {
+    const icons = [...new DOMParser().parseFromString(page, "text/html").querySelectorAll('link[rel~="icon"]')];
+    expect(icons.map((link) => [link.getAttribute("href"), link.getAttribute("sizes")])).toEqual([
+      ["/src/demo/assets/favicon.ico", "any"],
+    ]);
+  });
+
+  it("is a file of the assets of the demo", () => {
+    expect(Object.keys(faviconFiles)).toEqual(["../demo/assets/favicon.ico"]);
   });
 });
