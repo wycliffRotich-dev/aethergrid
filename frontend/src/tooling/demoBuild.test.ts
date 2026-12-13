@@ -160,3 +160,24 @@ describe("the width of the page", () => {
     expect(appSource).not.toMatch(/max-w-/);
   });
 });
+
+describe("the publishing step of the build", () => {
+  it("uses the publishing step of the demo", () => {
+    expect(config).toMatch(/import \{ publishRecordedRun, serveAtRoot \} from "\.\/src\/tooling\/demoPublish\.ts";/);
+    expect(config).toMatch(/plugins:\s*\[[^\]]*publishRecordedRun\(/);
+  });
+
+  it("gives it the recorded run", () => {
+    expect(config).toContain('import { realRunSnapshot } from "./src/demo/fixtures/realRunSnapshot.ts";');
+  });
+
+  it("gives it the file of headers", () => {
+    expect(config).toContain('"demo.headers"');
+  });
+});
+
+describe("the root of the published page", () => {
+  it("uses the step that serves the page at the root", () => {
+    expect(config).toMatch(/plugins:\s*\[[^\]]*serveAtRoot\(\)/);
+  });
+});
