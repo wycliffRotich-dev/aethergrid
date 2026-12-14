@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed. This ADR decides what is kept when a renew or a release is
+Accepted. This ADR decides what is kept when a renew or a release is
 refused because the lease it names is no longer the lease of its worker.
 Nothing in it is built yet and nothing is deployed. Each slice that is
 built adds a dated entry under Progress. Related: ADR 0034, ADR 0036,

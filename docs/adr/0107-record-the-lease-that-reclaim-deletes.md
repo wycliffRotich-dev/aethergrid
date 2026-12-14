@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed. This ADR decides what is kept when a recovery path deletes a
+Accepted. This ADR decides what is kept when a recovery path deletes a
 lease. Nothing in it is built yet and nothing is deployed. Each slice that
 is built adds a dated entry under Progress. Related: ADR 0034, ADR 0036,
 ADR 0038, ADR 0039, ADR 0075, ADR 0098, ADR 0106.

@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed. This ADR decides how one run of the lease scenario is recorded
+Accepted. This ADR decides how one run of the lease scenario is recorded
 and how the public side shows it. Nothing in it is built yet and nothing
 is deployed. Each slice that is built adds a dated entry under Progress.
 

@@ -2,9 +2,9 @@
 
 ## Status
 
-Proposed. The first slices of the demo frontend were written in the
+Accepted. The first slices of the demo frontend were written in the
 working tree before this ADR and none of them is merged, so this ADR
-comes before the first commit. Nothing is deployed. Related: ADR 0094,
+comes before the first commit. Related: ADR 0094,
 ADR 0098, ADR 0102, ADR 0106 (item 8), ADR 0113, ADR 0114.
 
 ## Context
