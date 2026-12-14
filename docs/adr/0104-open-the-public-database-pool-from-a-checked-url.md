@@ -197,6 +197,13 @@ The message, its repr and its chain still hold no part of the URL.
 
 Nothing calls open_public_pool yet. All eight decisions are built.
 
+2026-12-14. The public demo is live at demo.aethergrid.co.ke, published
+as static files ([ADR
+0119](0119-publish-the-demo-page-as-static-files.md)): the page and a
+recorded response of GET /public/run, with no application server or
+database published. Verified on the live site: the response equals
+realRunSnapshot.ts and the Content-Security-Policy is in place.
+
 ## How to Verify
 
     pytest -q tests/architecture tests/presentation/public \

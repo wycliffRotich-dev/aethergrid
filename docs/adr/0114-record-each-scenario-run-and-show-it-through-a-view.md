@@ -1417,3 +1417,10 @@ tests/architecture gave 579 passed on Python 3.11.18 with the memory backend.
 
 Not claimed. Safe to expose. That the page can say anything about a run, which belongs to
 slice 7.
+
+2026-12-14. The public demo is live at demo.aethergrid.co.ke, published
+as static files ([ADR
+0119](0119-publish-the-demo-page-as-static-files.md)): the page and a
+recorded response of GET /public/run, with no application server or
+database published. Verified on the live site: the response equals
+realRunSnapshot.ts and the Content-Security-Policy is in place.

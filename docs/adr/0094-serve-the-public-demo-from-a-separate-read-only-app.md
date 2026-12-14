@@ -123,3 +123,10 @@ nothing is built from it yet.
 response model is a public schema are now written, in
 tests/presentation/public/test_public_app_guards.py. The sentence above
 that says they are not written is out of date and is left as written.
+
+2026-12-14. The public demo is live at demo.aethergrid.co.ke, published
+as static files ([ADR
+0119](0119-publish-the-demo-page-as-static-files.md)): the page and a
+recorded response of GET /public/run, with no application server or
+database published. Verified on the live site: the response equals
+realRunSnapshot.ts and the Content-Security-Policy is in place.
