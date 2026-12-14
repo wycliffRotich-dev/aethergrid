@@ -89,3 +89,10 @@ reads the role the first runner created and checks it as in decision 4.
 2026-11-13. A test pins what the role can reach in a migrated schema
 through PUBLIC. It finds nothing, and it finds a new function when one
 is created, so the check is able to fail.
+
+2026-12-14. The public demo is live at demo.aethergrid.co.ke, published
+as static files ([ADR
+0119](0119-publish-the-demo-page-as-static-files.md)): the page and a
+recorded response of GET /public/run, with no application server or
+database published. Verified on the live site: the response equals
+realRunSnapshot.ts and the Content-Security-Policy is in place.

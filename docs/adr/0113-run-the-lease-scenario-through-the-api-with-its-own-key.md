@@ -341,3 +341,10 @@ The decisions stand as written. The sentence in Status that says nothing
 is built was true when written. The lines above are left as written.
 
 Not claimed: safe to expose.
+
+2026-12-14. The public demo is live at demo.aethergrid.co.ke, published
+as static files ([ADR
+0119](0119-publish-the-demo-page-as-static-files.md)): the page and a
+recorded response of GET /public/run, with no application server or
+database published. Verified on the live site: the response equals
+realRunSnapshot.ts and the Content-Security-Policy is in place.
