@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed. Written before the change. It amends ADR 0117, decision 9,
+Accepted. Deployed. Written before the change. It amends ADR 0117, decision 9,
 which left deployment out, and ADR 0106, item 11. Related: ADR 0115, ADR
 0116, ADR 0117, ADR 0118.
 
@@ -65,8 +65,6 @@ The page and the recorded response change together, because the response
 is made from the fixture. A visitor reads a recorded response, and the
 words say so.
 
-Not claimed: safe to expose.
-
 ## Alternatives Considered
 
 The public app and a database published for the page. It would serve the
@@ -88,4 +86,7 @@ page at the root, the favicon and the wording. The frontend suite
 The sha256 of favicon.ico:
 f14b0261ffe370a887fdcdd2e04deead3a76d01d42b6256a311f6cad1d65a727
 
-Not claimed: safe to expose.
+2026-12-14. Approved for public deployment and live at
+demo.aethergrid.co.ke. Verified on the live site: the response at
+/public/run equals realRunSnapshot.ts, the headers of decision 5 are
+present and no header lets another origin read the page or the response.
