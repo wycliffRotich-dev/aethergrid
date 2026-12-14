@@ -38,6 +38,29 @@ AetherGrid takes workloads, matches them against available compute nodes by reso
 
 ---
 
+## Built for teams that answer to auditors
+
+Banks, public bodies, healthcare providers and their investors ask the same
+hard questions of AI infrastructure. AetherGrid answers each with something
+you can check.
+
+| The question | What AetherGrid does | Where to check |
+| --- | --- | --- |
+| Where does our data live? | The control plane and its records run on infrastructure you operate, in your own database. The source is open under MIT. | [Running It](#running-it), [LICENSE](LICENSE) |
+| Who owned this job when it failed? | Every job runs under a time-bound lease. A worker that lost its lease is refused, and reclaimed and refused leases are recorded. | [Live demo](https://demo.aethergrid.co.ke), ADR 0034, ADR 0036, ADR 0107, ADR 0108 |
+| What happened, and when? | Each lifecycle step is stored as an event, with a timeline for every job. | [Capabilities](#capabilities) |
+| Can one team see another's work? | Records carry a tenant, reads are scoped to the caller's tenant, and keys carry scopes. | ADR 0054, ADR 0064, ADR 0075 |
+| Can we upgrade without losing data? | Upgrades are rehearsed on seeded data from the previous release. | ADR 0085 to ADR 0089 |
+| How is it secured and maintained? | Hardened containers checked in CI, hash-pinned Python installs, dependency auditing and private vulnerability reporting. | [Workflows](.github/workflows), [SECURITY.md](SECURITY.md) |
+| Why was it built this way? | Every non-obvious decision is written down with its context and alternatives. | [ADR index](docs/adr) |
+
+**Check it yourself:** watch [one recorded run](https://demo.aethergrid.co.ke)
+of a lease expiring and a late renew being refused, run the whole system with
+[Docker Compose](#running-it), and read the tests that CI runs against a live
+PostgreSQL.
+
+---
+
 ## Why AetherGrid
 
 AI workloads are expensive, long-running and shared. When a node drops, a
@@ -180,8 +203,8 @@ The index above is the fastest way to see how each part of the system was decide
 ## Capabilities
 
 **One owner for every job.** A job runs under a time-bound lease that the
-worker renews for as long as the job runs. Retries, reconnects, network
-failures and long runs cannot produce two workers executing the same job.
+worker renews for as long as the job runs. Once a lease is reclaimed, the worker that held it cannot renew it, release
+it or report an outcome for the job.
 A worker confirms that execution has begun before the job counts as
 running, and a worker managed by a standalone agent is never raced by the
 in-process scheduler ([ADR 0019](docs/adr/0019-standalone-worker-agent-process.md),
@@ -275,7 +298,10 @@ The suite spans domain, application, infrastructure, and API layers (see badge a
 - Event recording tests proving every lifecycle event fires at the correct point, in the correct order, across the full job lifecycle, scheduling, assignment, lease acquisition and release, completion, failure, and reconciliation reclaim
 - API-level tests against real FastAPI endpoints, including the event feed, per-job history, and every route's auth requirement, verified through a real end-to-end request, not mocked
 
-Separately, a Playwright end-to-end test drives the real dashboard against the real API and Postgres, not mocked, reproducing the ADR 0041/0042 worker-recovery incident through an actual browser (`frontend/e2e`). It is verified locally and in this PR's own CI run, not yet part of the standing CI workflow on every push, that wiring is a deliberate, separate follow-up.
+A Playwright end-to-end test also drives the real dashboard against the real
+API and PostgreSQL, reproducing a worker-recovery incident (ADR 0041, ADR
+0042) in an actual browser (`frontend/e2e`). CI runs it on every push to
+main and on pull requests that change the frontend.
 
 These commands assume the setup in [Running It](#running-it) is done first: the secret file, the virtualenv and the hashed installs. The Postgres-backed tests need a separate `neuromesh_test` database. The suite refuses to run against any database whose name does not end in `_test`, because some fixtures truncate tables. With the compose Postgres running:
 
