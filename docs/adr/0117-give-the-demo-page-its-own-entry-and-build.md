@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed. Written before the first commit of the entry. Related:
+Accepted. Written before the first commit of the entry. Related:
 ADR 0106 (item 8), ADR 0115 (decisions 1 and 10), ADR 0116.
 
 ## Context

@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed.
+Accepted.
 
 Related: ADR 0015, ADR 0021, ADR 0028, ADR 0064 and ADR 0078.
 

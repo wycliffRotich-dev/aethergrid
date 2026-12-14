@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed. Written before any code. It amends ADR 0115, decisions 2,
+Accepted. Written before any code. It amends ADR 0115, decisions 2,
 3, 11 and 13, and the paragraph of its Consequences on shared
 addresses. It also amends ADR 0102, decision 1, which gives the port
 one method per view.

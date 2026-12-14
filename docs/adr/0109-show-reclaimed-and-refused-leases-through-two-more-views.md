@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed. This ADR decides how the records of ADR 0107 and ADR 0108
+Accepted. This ADR decides how the records of ADR 0107 and ADR 0108
 reach the public demo. Nothing in it is built yet and nothing is
 deployed. Each slice that is built adds a dated entry under Progress.
 It amends ADR 0098, decision 1, and ADR 0099, decision 6, on purpose.

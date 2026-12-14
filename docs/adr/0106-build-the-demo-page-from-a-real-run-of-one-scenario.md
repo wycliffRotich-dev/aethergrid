@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed. This ADR is the list of what is built for the demo page, so that
+Accepted. This ADR is the list of what is built for the demo page, so that
 none of it is forgotten. Nothing in it is built yet and nothing is
 deployed. Each item that changes the architecture gets its own ADR before
 any code. Related: ADR 0094, ADR 0097, ADR 0098, ADR 0102, ADR 0103,
