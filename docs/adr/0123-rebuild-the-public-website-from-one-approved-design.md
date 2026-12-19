@@ -118,3 +118,26 @@ text and background pairs. With the colours exactly as approved, it
 failed one: white text on the danger red, #E5484D, measured 3.91:1,
 below the 4.5:1 that AA requires for body text. The red was deepened to
 #C93A3F, 5.05:1, and tests/website passed, 82 tests.
+
+2026-12-19. Home page. site/index.html was rebuilt whole on the
+approved design. It loads tokens.css and a new site/assets/home.css and
+no longer loads site.css, which the other six pages keep until each is
+rebuilt in its own pull request. The page carries the data centre hero,
+a lease illustration driven by a new site/assets/lease-demo.js, the
+evidence strip, the sixteen guarantees with their ADRs, the proof table
+with its Not claimed column, the stack, who it is for, and an About
+section drawn from the founder's CV; the CV, the founder's photo and the
+transparent logo were added under site/assets. The illustration says it
+is one, links the recorded run at demo.aethergrid.co.ke, builds its log
+with DOM methods rather than innerHTML, and stops moving when the reader
+asks for reduced motion. No framework, build step or dependency was
+added; fonts still load from Google Fonts, and the Cloudflare Web
+Analytics beacon is unchanged. tests/website/test_site_home.py was
+written first and failed 9 of its 17 tests against the old page, which
+loaded site.css, stated no decision count, spoke as a consultancy
+("Book a consultation", "I help", "I build"), had no plain mailto link
+or LinkedIn link, and had no lease panel or script. With the new page
+it passed 17, and tests/website passed 99. Changing one citation on the
+page from ADR 0005 to ADR 0999 failed exactly the citation test, which
+reported 999 as cited but missing; restoring the file passed all 99.
+The page claims 115+ decisions; docs/adr holds 120.
