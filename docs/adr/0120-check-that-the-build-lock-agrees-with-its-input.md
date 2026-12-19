@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed. Written before the change. It amends ADR 0100, which left
+Accepted. Written before the change. It amends ADR 0100, which left
 open whether Dependabot updates the lock files made by uv pip compile.
 Related: ADR 0060, ADR 0100.
 
@@ -72,3 +72,10 @@ compared byte for byte with a copy, passed it. The venv installed pip
 26.3.1 from the new lock with --require-hashes, so the hashes are the
 ones the registry serves. All 55 supply chain tests, ruff and mypy (309
 source files) passed.
+
+2026-12-19. Status changed to Accepted. Pull request #634 passed CI run
+50455132885: the PostgreSQL and SQLite test jobs on Python 3.11 and 3.12 and the
+frontend job. The browser suite was skipped, as the changes job decides
+for a pull request that does not touch the frontend. CodeQL and the
+container hardening workflow, which run separately, passed on the same
+pull request.
