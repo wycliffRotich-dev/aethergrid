@@ -206,3 +206,34 @@ no checks strip and had no contact icons. With the new page it passed
 12, and tests/website passed 122. Renaming the rate limit check failed
 exactly the test that holds the five checks in order; restoring the file
 passed all 122.
+
+2026-12-19. Security page deployed. Pull request #645 passed CI run
+50488685294: the changes and frontend jobs, and the PostgreSQL and
+SQLite test jobs on Python 3.11 and 3.12, with the browser suite skipped
+for a pull request that does not touch the frontend. Container
+hardening, run 50488685271, and CodeQL passed on the same pull request.
+The merge, 4da4286, was deployed by run 50489132491 of deploy-site.yml.
+The served security page and security.css each returned status 200
+with the expected type, and the served page loaded security.css and not
+site.css, carried no consultation wording, linked all 24 decision
+records, and linked SECURITY.md.
+
+2026-12-19. Reliability page. site/how.html was rebuilt whole on the
+approved design. It loads tokens.css, home.css, architecture.css for the
+shared inner page layout, and a new site/assets/reliability.css, and no
+longer loads site.css. Every sentence of the six failure scenarios and
+of the three ways to see the system respond, and all 17 links to
+decision records, were kept as they were. The scenarios are laid out as
+a matrix, one row each, with what breaks, what AetherGrid does, and the
+records beside it, and the hero gains the recorded run button and a row
+of four facts the page already stated. The consultation band kept its
+heading, its body moved from "Tell me" to "Tell us" to speak for the
+company, and its button became an offer to talk about the reader's
+workload beside a link to the recorded run.
+tests/website/test_site_reliability.py was written first and failed 6
+of its 11 tests against the old page: it loaded site.css, had no
+scenario rows in the new design, carried two consultation phrases and a
+first person "Tell me", and had no contact icons. With the new page it
+passed 11, and tests/website passed 133. Renaming one failure scenario
+failed exactly the test that holds the six scenarios in their order;
+restoring the file passed all 133.

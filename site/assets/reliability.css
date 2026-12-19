@@ -1,0 +1,69 @@
+/* AetherGrid reliability page (ADR 0123). Shares the inner page layout in architecture.css. */
+
+.intro .actions {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--space-6);
+}
+
+.scenarios {
+  list-style: none;
+  margin: var(--space-7) 0 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.scenario {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+  padding: 28px;
+  background: var(--bg-raised);
+}
+
+.scenario + .scenario {
+  border-top: 1px solid var(--line);
+}
+
+.scenario:nth-child(even) {
+  background: var(--bg-sunken);
+}
+
+.sidx {
+  font: 600 1.5rem/1 var(--font-display);
+  color: var(--accent);
+}
+
+.sbody h3 {
+  font-size: var(--text-h3);
+}
+
+.sbody p {
+  margin: var(--space-2) 0 0;
+  color: var(--text-muted);
+}
+
+.scenario .adrs {
+  margin-top: 0;
+  padding-top: 0;
+  padding-left: var(--space-5);
+  border-top: 0;
+  border-left: 1px solid var(--line);
+}
+
+@media (max-width: 900px) {
+  .scenario {
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+
+  .scenario .adrs {
+    grid-column: 2;
+    padding-left: 0;
+    padding-top: var(--space-3);
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}
