@@ -1,0 +1,92 @@
+# ADR 0123: Rebuild the Public Website From One Approved Design
+
+## Status
+
+Proposed. Written before the change. Related: ADR 0119, ADR 0122.
+
+## Context
+
+The public website at aethergrid.co.ke is seven static HTML pages under
+site/, deployed by deploy-site.yml to GitHub Pages. ADR 0122 made each
+page name its own address and added tests that keep it so.
+
+The pages undersell the system and speak in the wrong voice. They are
+written as a one-person consultancy ("I help teams", "Book a
+consultation"), they describe AetherGrid only as an AI tool, and they
+leave out most of what the system enforces: lease fencing, two-layer
+tenant isolation, scoped keys, scheduler election, rehearsed upgrades
+and hardened containers, each of which has its own ADR. The tab icon on
+every page is an inline SVG of a navy square and an orange dot that
+does not match the logo, and the logo itself, 1.46 MB, is used as the
+image shown when a page is shared.
+
+A design for the home page was reviewed and approved on 2026-12-19. It
+keeps a dark theme, puts the logo on a data center background, shows a
+live illustration of a lease expiring and a stale owner being refused,
+lists sixteen enforced guarantees with their ADRs, a table of claims
+with what each does not claim, the technologies proven in the
+repository or in production, and an About section for the founder.
+
+There is no budget for hosting, tools or services.
+
+## Decision
+
+1. The site stays static HTML, CSS and small vanilla JavaScript on
+   GitHub Pages, with no framework, no build step and no new
+   dependency. Tests read the served files directly, as ADR 0122's do.
+2. The approved design is the target for every page. Pages speak for
+   the company. The founder appears in one About section, with
+   experience taken only from his CV.
+3. Every number and guarantee on the site must trace to something a
+   reader can open: an ADR, a test, a CI run, the licence or the CV.
+   A claim that cannot be traced is left out.
+4. Animated illustrations are labelled as illustrations, link to the
+   recorded run at demo.aethergrid.co.ke, and stop moving for readers
+   who ask their system for reduced motion.
+5. The rebuild ships in small pull requests, each with its own test.
+   The first replaces the inline tab icon with an icon set drawn from
+   the logo: an SVG for modern browsers, a favicon.ico at the site root
+   holding 16, 32 and 48 pixel images, an Apple touch icon and a web
+   manifest. A test requires every page to link icons that the site
+   actually serves.
+6. Each later pull request adds a dated entry to Progress below.
+
+## Consequences
+
+- The site keeps costing nothing to host, and nothing on it can drift
+  from the repository without a test noticing.
+- Pages grow by hand-written HTML. Shared parts such as the header and
+  footer are repeated on each page, and the tests are what keep them in
+  step.
+- Fonts are still loaded from Google Fonts. Serving them from the site
+  is left to a later pull request.
+
+## Not Claimed
+
+- That the new design converts more visitors. Nothing here measures it.
+- That search engines will rank the new pages higher.
+- That the illustration on the home page is a recording. It is labelled
+  as an illustration, and the recording is the demo site.
+
+## Alternatives Considered
+
+- Rebuild the site in React with the operator console's toolchain.
+  Rejected: it adds a build step and a dependency tree to a site that
+  needs neither, and the tests would have to read built output instead
+  of the files that are served.
+- Use a static site generator such as Hugo or Astro. Rejected for the
+  same reason: a new tool and a build step, for seven pages.
+- Keep the current pages and only fix their copy. Rejected: the copy,
+  the voice and the missing guarantees are spread across every page.
+
+## Progress
+
+2026-12-19. First pull request: the tab icons. tests/website/test_site_icons.py
+was written first, and against the inline icon all 22 of its tests
+failed. The icon set was added under site/assets/icons/, favicon.ico was
+copied to the site root, and the inline icon on each of the seven pages
+was replaced with four links: the SVG icon, favicon.ico, the Apple touch
+icon and the web manifest. tests/website then passed, 52 tests. Removing
+site/favicon.ico by hand failed 8 of the 22: the root favicon test and the
+tab icon test of each page, since every page links it. Restoring it
+passed all 22.

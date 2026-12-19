@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <defs>
+    <radialGradient id="core" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#FFE3A3"/>
+      <stop offset=".45" stop-color="#FF9A1F"/>
+      <stop offset="1" stop-color="#FF6A00" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="node" cx="35%" cy="30%" r="70%">
+      <stop offset="0" stop-color="#9CCBFF"/>
+      <stop offset="1" stop-color="#1F6BFF"/>
+    </radialGradient>
+  </defs>
+  <rect width="32" height="32" rx="7" fill="#0B0F14"/>
+  <g stroke="#3B8BFF" stroke-linecap="round">
+    <rect x="7" y="7" width="18" height="18" fill="none" stroke-width="1.6"/>
+    <path d="M7 7L25 25M25 7L7 25M16 7V25M7 16H25" stroke-width=".9" stroke-opacity=".7"/>
+  </g>
+  <circle cx="16" cy="16" r="6.5" fill="url(#core)"/>
+  <circle cx="16" cy="16" r="2.2" fill="#FFF1C9"/>
+  <g fill="url(#node)">
+    <circle cx="7" cy="7" r="3"/><circle cx="25" cy="7" r="3"/>
+    <circle cx="7" cy="25" r="3"/><circle cx="25" cy="25" r="3"/>
+    <circle cx="16" cy="7" r="1.9"/><circle cx="16" cy="25" r="1.9"/>
+    <circle cx="7" cy="16" r="1.9"/><circle cx="25" cy="16" r="1.9"/>
+  </g>
+</svg>
