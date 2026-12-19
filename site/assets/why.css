@@ -1,0 +1,17 @@
+/* AetherGrid why page (ADR 0123). Shares the inner page layout in architecture.css. */
+
+.intro .actions {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--space-6);
+}
+
+.steps {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 1000px) {
+  .steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

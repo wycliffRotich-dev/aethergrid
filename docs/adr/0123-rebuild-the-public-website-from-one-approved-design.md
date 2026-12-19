@@ -266,3 +266,32 @@ had no contact icons. With the new page it passed 11, and tests/website
 passed 144. Pointing the releases card at the tags page instead failed
 exactly the test that holds the six destinations in order; restoring
 the file passed all 144.
+
+2026-12-19. Open source page deployed. Pull request #647 passed CI run
+50491033502: the changes and frontend jobs, and the PostgreSQL and
+SQLite test jobs on Python 3.11 and 3.12, with the browser suite skipped
+for a pull request that does not touch the frontend. Container
+hardening, run 50491033417, and CodeQL passed on the same pull request.
+The merge, 10094c6, was deployed by run 50516255145 of deploy-site.yml.
+The served open source page and proof.css each returned status 200 with
+the expected type, and the served page loaded proof.css and not
+site.css, carried no consultation wording, showed the four linked
+headline numbers, and showed all six destinations.
+
+2026-12-19. Why page. site/why.html was rebuilt whole on the approved
+design. It loads tokens.css, home.css, architecture.css for the shared
+inner page layout, and a new site/assets/why.css, and no longer loads
+site.css. Every sentence of the six outcomes, the three audiences and
+the three things a conversation gives, and all 18 links to decision
+records, were kept as they were. The hero gains the recorded run button
+and a row of four facts. The section that described what a technical
+consultation gives became what a conversation with us gives, laid out
+as three steps, and the closing band moved from "Tell me" to "Tell us"
+and offers to talk about the reader's workload beside a link to the
+recorded run. tests/website/test_site_why.py was written first and
+failed 7 of its 12 tests against the old page: it loaded site.css, had
+no outcome cards in the new design, carried three consultation phrases
+and a first person "Tell me", and had no contact icons. With the new
+page it passed 12, and tests/website passed 156. Pointing the link for
+ADR 0087 at a file that does not exist failed exactly the test that
+opens each linked file; restoring the file passed all 156.
