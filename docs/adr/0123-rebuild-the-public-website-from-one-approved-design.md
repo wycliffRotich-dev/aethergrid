@@ -331,3 +331,34 @@ it passed 17, and tests/website passed 173. Removing the reduced motion
 rule failed exactly the test that requires it; restoring the file
 passed all 173. The old site.css, still loaded by the about page, is
 left out of the padding check until that page is rebuilt.
+
+2026-12-19. Smooth navigation deployed. Pull request #649 passed CI run
+50529821607, and container hardening, run 50529821583, and CodeQL passed on
+the same pull request. The merge, 1bff621, was deployed by run 50530331042
+of deploy-site.yml, and the served home.css declared the cross document
+view transition and named the header.
+
+2026-12-19. Seamless handoff between pages. With the cross fade live,
+the move between pages was still noticeable, for three reasons. The
+browser fetched the next page only after the click, so a slow
+connection showed a pause before the fade began. The fonts loaded with
+display swap, so a page could paint in a fallback font and then reflow
+when the real font arrived, just after the fade. And the Platform and
+Solutions links on the home page jumped to their section instead of
+scrolling. Each rebuilt page now carries one speculation rules block
+that asks Chrome to prerender a page of this site, the root or any
+.html page, once a reader rests on its link, so the click shows a page
+that is already built; moderate eagerness keeps it to the link the
+reader points at. The fonts load with display optional, so a page keeps
+the fallback rather than reflowing mid view, and the cached font is
+ready for the next page. Links within a page scroll smoothly unless the
+reader asks for reduced motion, and the cross fade lasts 260
+milliseconds on an ease curve. No script logic, build step or
+dependency was added. tests/website/test_site_handoff.py was written
+first and failed all 14 of its tests against main. With the change it
+passed 14, and tests/website passed 187. Putting one page back on
+display swap failed exactly the check for that page; restoring the file
+passed all 187. Chrome 158 reported support for speculation rules and
+view transitions in headless use, but headless mode did not activate a
+prerendered page, so instant activation is to be confirmed in a
+desktop browser after deploy.
