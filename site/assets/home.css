@@ -1071,3 +1071,29 @@ td.faint {
     padding: var(--space-5);
   }
 }
+
+/* Page to page navigation (ADR 0123): the header holds still and the page
+   underneath cross-fades, and nothing moves for readers who ask for less. */
+html {
+  background: var(--bg);
+  scrollbar-gutter: stable;
+}
+
+@view-transition {
+  navigation: auto;
+}
+
+.site-header {
+  view-transition-name: site-header;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 180ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @view-transition {
+    navigation: none;
+  }
+}
