@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed. Written before the change.
+Accepted. Written before the change.
 
 ## Context
 
@@ -63,3 +63,13 @@ page, refusing to write unless each tag appeared exactly once, and all
 and restoring it, compared byte for byte with a copy, passed them. The
 diff was three lines in each of the seven pages. The website and supply
 chain tests (86), ruff and mypy passed.
+
+2026-12-19. Status changed to Accepted. Pull request #638 passed CI run
+50471677958: the changes and frontend jobs, and the PostgreSQL and
+SQLite test jobs on Python 3.11 and 3.12. The browser suite was
+skipped, as the changes job decides for a pull request that does not
+touch the frontend. CodeQL and container hardening, which run
+separately, passed on the same pull request. The merge, faca659, was
+deployed by run 50472208451 of deploy-site.yml, and the served pages
+were then read: /, /architecture.html and /security.html each named
+their own address on aethergrid.co.ke as their canonical URL.
