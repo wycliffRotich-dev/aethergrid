@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed. Written before the change. Related: ADR 0119, ADR 0122.
+Accepted. Written before the change. Related: ADR 0119, ADR 0122.
 
 ## Context
 
@@ -90,3 +90,17 @@ icon and the web manifest. tests/website then passed, 52 tests. Removing
 site/favicon.ico by hand failed 8 of the 22: the root favicon test and the
 tab icon test of each page, since every page links it. Restoring it
 passed all 22.
+
+2026-12-19. Status changed to Accepted. Pull request #640 passed CI run
+50481771637: the changes and frontend jobs, and the PostgreSQL and
+SQLite test jobs on Python 3.11 and 3.12. The browser suite was skipped,
+as the changes job decides for a pull request that does not touch the
+frontend. CodeQL and container hardening, which run separately, passed
+on the same pull request. The merge, dd55682, was deployed by run
+50482190806 of deploy-site.yml, and the served site was then read: it
+returned favicon.ico as image/vnd.microsoft.icon, favicon.svg as
+image/svg+xml, the Apple touch icon as image/png and site.webmanifest
+as application/manifest+json, all with status 200, and the home page
+linked the SVG icon and favicon.ico with no inline icon left. The
+decision is accepted; the rest of the rebuild lands in later pull
+requests, each adding its own entry here.
