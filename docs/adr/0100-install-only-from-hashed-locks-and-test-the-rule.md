@@ -150,3 +150,9 @@ because the README check showed it.
 Compare the last output with requirements.lock. It must hold every
 locked package for Linux, and apart from neuromesh only pip,
 setuptools, wheel and packaging beyond them.
+
+2026-12-19. The question left open under Consequences is answered.
+Dependabot pull request #632 changed requirements-build.in to pip
+26.3.1 and left requirements-build.lock at 26.3, and CI passed because
+every install reads the lock. ADR 0120 adds a test that the build lock
+agrees with its input, and regenerates the lock.
