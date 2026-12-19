@@ -1,0 +1,30 @@
+/* AetherGrid open source page (ADR 0123). Shares the inner page layout in architecture.css. */
+
+.proof-card .dest {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: auto;
+  padding: 14px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-sunken);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.proof-card .dest span::after {
+  content: " →";
+  color: var(--accent);
+}
+
+.proof-card .dest code {
+  font: 0.75rem var(--font-mono);
+  color: var(--text-faint);
+  overflow-wrap: anywhere;
+}
+
+.proof-card .dest:hover {
+  border-color: var(--accent);
+  color: var(--accent-hover);
+}
