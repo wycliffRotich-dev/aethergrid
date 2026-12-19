@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed. Written before the change. Related: ADR 0100.
+Accepted. Written before the change. Related: ADR 0100.
 
 ## Context
 
@@ -59,3 +59,10 @@ it again, and restoring pyproject.toml, compared byte for byte with a
 copy, passed it. The ten async tests passed against PostgreSQL with the
 warning absent from their output. All 56 supply chain tests, ruff and
 mypy (309 source files) passed.
+
+2026-12-19. Status changed to Accepted. Pull request #636 passed CI run
+50460645830: the changes and frontend jobs, and the PostgreSQL and
+SQLite test jobs on Python 3.11 and 3.12. The browser suite was
+skipped, as the changes job decides for a pull request that does not
+touch the frontend. CodeQL, container hardening and the readme check,
+which run separately, passed on the same pull request.
