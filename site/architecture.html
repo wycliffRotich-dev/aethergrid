@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Architecture | AetherGrid</title>
-<meta name="description" content="AetherGrid gives every AI job one owner at a time, notices when that owner disappears, and hands the work to a healthy node. Built by Wycliffe Kipleting Rotich.">
-<meta name="theme-color" content="#04244c">
+<meta name="description" content="AetherGrid is built in four layers with dependencies pointing inward, enforced by a test. Leases, reconciliation and one elected scheduler keep recovery safe, and every decision is a public record.">
+<meta name="theme-color" content="#0B0F14">
 <meta property="og:type" content="website">
-<meta property="og:title" content="AetherGrid: when a worker dies, the work moves on">
-<meta property="og:description" content="Open-source orchestration for AI workloads, with leases, reconciliation and tenant isolation.">
+<meta property="og:title" content="Architecture | AetherGrid">
+<meta property="og:description" content="Four layers, dependencies pointing inward, and every non-obvious decision written down.">
 <meta property="og:url" content="https://aethergrid.co.ke/architecture.html">
 <meta property="og:image" content="https://aethergrid.co.ke/assets/logo.png">
 <link rel="canonical" href="https://aethergrid.co.ke/architecture.html">
@@ -18,54 +18,99 @@
 <link rel="manifest" href="assets/icons/site.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=Sora:wght@600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/site.css?v=29">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/home.css">
+<link rel="stylesheet" href="assets/architecture.css">
 </head>
 <body>
-<header><div class="wrap bar">
-<a class="brand" href="#top" aria-label="AetherGrid home"><img src="assets/logo.png" alt="AetherGrid, open-source distributed AI orchestrator" height="56"></a>
-<nav>
-<a href="index.html">Home</a>
-<a href="why.html">Why AetherGrid</a>
-<a href="how.html">How it holds up</a>
+<a class="skip" href="#main">Skip to content</a>
+<div class="hero-bg page-hero">
+<span class="skip">Background: a data center aisle between rows of server racks lit in blue.</span>
+<header class="site-header">
+<div class="wrap bar">
+<a class="brand" href="index.html" aria-label="AetherGrid home"><img src="assets/logo-transparent.png" alt="AetherGrid, open-source distributed AI orchestrator" width="266" height="76"></a>
+<nav class="site-nav" aria-label="Main">
+<a href="index.html#platform">Platform</a>
+<a href="index.html#who">Solutions</a>
 <a href="architecture.html" aria-current="page">Architecture</a>
+<a href="how.html">Reliability</a>
 <a href="security.html">Security</a>
-<a href="proof.html">Source</a>
-<a href="about.html">About</a>
-<a class="btn solid small" href="mailto:wycliffe@aethergrid.co.ke?subject=Technical%20consultation&body=Name%3A%0ACompany%3A%0AWork%20email%3A%0AMessage%3A%0A">Book a consultation</a>
-</nav></div></header>
-<main id="top">
-<section>
-<div class="wrap">
-<h1 class="form-title">Architecture, built to be read</h1>
-<p class="sub">AetherGrid is organised in four layers with dependencies pointing inward. The domain holds the rules, the outer layers hold the details, and every non-obvious decision is written down in a public decision record.</p>
-<div class="layers">
-<div class="layer"><h3>Presentation</h3><p>FastAPI endpoints for jobs, nodes, workers, events, cluster health and API keys. They validate input, call an application service and return the response. No business logic lives here.</p></div>
-<div class="layer"><h3>Application</h3><p>Services that coordinate domain objects and repositories. The worker execution loop runs each job as a real subprocess and keeps its lease renewed. The reconciliation loop recovers crashed workers, expired leases and inconsistent state.</p></div>
-<div class="layer"><h3>Domain</h3><p>Job, Node, Worker, Lease, Event and ApiKey enforce their own invariants. Scheduling policy and the job lifecycle live here as plain Python, with no FastAPI or psycopg imports.</p></div>
-<div class="layer"><h3>Infrastructure</h3><p>PostgreSQL repositories written with raw psycopg, so query behaviour and transaction boundaries stay visible. Every repository is validated by a shared contract test suite.</p></div>
+<a href="proof.html">Open source</a>
+<a href="index.html#about">About</a>
+</nav>
 </div>
-<h2>How recovery stays safe</h2>
-<div class="exp pair numbered">
-<article class="exp-card"><h3>A domain that stands on its own</h3><p>Business rules sit in plain Python and do not depend on the web framework or the database. The layer boundaries are enforced by a test, so the structure stays as designed as the system grows.</p><div class="adr-row"><a href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0018-domain-owns-scheduling-policy.md">Domain owns scheduling (ADR 0018)</a><a href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0082-enforce-the-layer-dependencies-with-a-test.md">Layers enforced by a test (ADR 0082)</a><a href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0016-job-lifecycle.md">Job lifecycle (ADR 0016)</a><a href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0084-enforce-the-architecture-index-with-a-test.md">Architecture index test (ADR 0084)</a></div></article>
-<article class="exp-card"><h3>Ownership through leases</h3><p>A job is owned through a renewable lease. The worker renews it continuously for the whole run, and if a renewal fails the worker discards its result instead of writing it against another owner's work.</p><div class="adr-row"><a href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0005-worker-job-lease-ownership.md">Lease ownership (ADR 0005)</a><a href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0014-continuous-lease-renewal.md">Continuous renewal (ADR 0014)</a><a href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0006-worker-execution-loop.md">Worker execution loop (ADR 0006)</a><a href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0029-cancel-running-job-via-lease-renewal.md">Cancel via renewal (ADR 0029)</a></div></article>
-<article class="exp-card"><h3>Reconciliation as a core mechanism</h3><p>A reconciliation loop finds crashed workers, expired leases and jobs abandoned mid-cancellation, and repairs them. It re-checks lease validity at the moment it acts.</p><div class="adr-row"><a href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0007-reconciliation-loop.md">Reconciliation loop (ADR 0007)</a><a href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0011-job-reclaim-and-reconciliation-repair.md">Reclaim and repair (ADR 0011)</a><a href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0031-reclaim-a-job-abandoned-mid-cancellation.md">Abandoned mid-cancellation (ADR 0031)</a><a href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0052-fence-reconciliation-lease-delete-by-expiry-at-delete-time.md">Fenced by expiry (ADR 0052)</a></div></article>
-<article class="exp-card"><h3>One scheduler, elected safely</h3><p>A single scheduler is elected with a database advisory lock, and the cluster tick runs off the event loop so the API stays responsive while the cluster is being managed.</p><div class="adr-row"><a href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0078-elect-one-scheduler-with-an-advisory-lock.md">Advisory lock election (ADR 0078)</a><a href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0032-move-cluster-tick-execution-off-the-event-loop.md">Tick off the event loop (ADR 0032)</a><a href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0050-split-liveness-from-readiness-and-move-reconciliation-off-the-event-loop.md">Liveness and readiness (ADR 0050)</a><a href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0043-multi-dimensional-best-fit-scheduling.md">Best-fit scheduling (ADR 0043)</a></div></article>
-<article class="exp-card"><h3>Persistence you can reason about</h3><p>Raw psycopg keeps every query and transaction boundary explicit. PostgreSQL and the local backends are held to the same behaviour by shared contract tests, and the schema moves forward through versioned migrations.</p><div class="adr-row"><a href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0001-use-psycopg-over-sqlalchemy.md">psycopg over an ORM (ADR 0001)</a><a href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0010-postgres-repository-parity.md">Repository parity (ADR 0010)</a><a href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0071-apply-schema-changes-with-versioned-migrations.md">Versioned migrations (ADR 0071)</a><a href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0072-check-the-schema-version-when-the-application-starts.md">Startup schema check (ADR 0072)</a></div></article>
-<article class="exp-card"><h3>Workers that clean up after themselves</h3><p>A job's command is stopped along with anything it left running, whether the job finishes, times out, is cancelled or loses its owner. A command that cannot start fails with a clear outcome.</p><div class="adr-row"><a href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0079-kill-what-a-job-command-leaves-running.md">Kill leftovers (ADR 0079)</a><a href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0080-stop-a-jobs-processes-when-their-owner-dies.md">Owner dies (ADR 0080)</a><a href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0081-fail-a-job-whose-command-cannot-start.md">Cannot start (ADR 0081)</a><a href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0083-end-a-job-when-its-supervisor-ends.md">Supervisor ends (ADR 0083)</a></div></article>
-</div>
-<div class="policy-row"><a class="policy-btn" href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/architecture/01-system-overview.md">Read the system overview</a></div>
+</header>
+<section class="wrap intro" aria-labelledby="arch-h">
+<p class="eyebrow">Architecture · four layers · enforced by ADR 0082</p>
+<h1 id="arch-h">Architecture, built to be read.</h1>
+<p class="lede">AetherGrid is organised in four layers with dependencies pointing inward. The domain holds the rules, the outer layers hold the details, and every non-obvious decision is written down in a public decision record.</p>
+<div class="facts">
+<div><b>4</b><span>layers, dependencies pointing inward</span></div>
+<div><b>0</b><span>FastAPI or psycopg imports in the domain</span></div>
+<div><b>1</b><span>scheduler, elected by an advisory lock</span></div>
+<div><b>115+</b><span>architecture decisions, all public</span></div>
 </div>
 </section>
-<div class="band">
+</div>
+<main id="main">
+<section class="wrap" aria-labelledby="layers-h">
+<p class="eyebrow">The layers</p>
+<h2 id="layers-h">The domain holds the rules. Everything else points at it.</h2>
+<div class="layers-grid">
+<figure class="onion" aria-label="Diagram: Presentation and Infrastructure on the outside depend on Application, which depends on the Domain at the centre.">
+<div class="ring outer"><span class="tag left">Presentation</span><span class="tag right">Infrastructure</span>
+<div class="ring mid"><span class="tag top">Application</span>
+<div class="ring core"><b>Domain</b><small>Job · Node · Worker · Lease · Event · ApiKey</small></div>
+</div></div>
+<figcaption><span class="arrow" aria-hidden="true">→</span> Dependencies point inward. A test fails the build if they don't (ADR 0082).</figcaption>
+</figure>
+<ol class="layer-list">
+<li class="l-pres"><h3>Presentation</h3><p>FastAPI endpoints for jobs, nodes, workers, events, cluster health and API keys. They validate input, call an application service and return the response. No business logic lives here.</p></li>
+<li class="l-app"><h3>Application</h3><p>Services that coordinate domain objects and repositories. The worker execution loop runs each job as a real subprocess and keeps its lease renewed. The reconciliation loop recovers crashed workers, expired leases and inconsistent state.</p></li>
+<li class="l-dom"><h3>Domain</h3><p>Job, Node, Worker, Lease, Event and ApiKey enforce their own invariants. Scheduling policy and the job lifecycle live here as plain Python, with no FastAPI or psycopg imports.</p></li>
+<li class="l-inf"><h3>Infrastructure</h3><p>PostgreSQL repositories written with raw psycopg, so query behaviour and transaction boundaries stay visible. Every repository is validated by a shared contract test suite.</p></li>
+</ol>
+</div>
+</section>
+<section class="band-flow" aria-labelledby="flow-h">
 <div class="wrap">
-<h2>Want a walkthrough of the design?</h2>
-<p>Book a technical consultation and we will go through it together.</p>
-<a class="btn solid" href="mailto:wycliffe@aethergrid.co.ke?subject=Technical%20consultation&body=Name%3A%0ACompany%3A%0AWork%20email%3A%0AMessage%3A%0A">Book a technical consultation</a>
+<p class="eyebrow">The life of a job</p>
+<h2 id="flow-h">From request to recovery, every step has an owner.</h2>
+<ol class="flow"><li><span class="fstep">01</span><b>API</b><span>FastAPI validates the request and calls an application service.</span><em>ADR 0082</em></li><li><span class="fstep">02</span><b>Scheduler</b><span>One scheduler, elected by advisory lock, places the job by best fit.</span><em>ADR 0078 · 0043</em></li><li><span class="fstep">03</span><b>Lease</b><span>The chosen worker claims the job through a renewable, time-bound lease.</span><em>ADR 0005</em></li><li><span class="fstep">04</span><b>Worker</b><span>Runs the command as a real subprocess and renews the lease for the whole run.</span><em>ADR 0006 · 0014</em></li><li><span class="fstep">05</span><b>Reconciler</b><span>Finds expired leases and crashed workers, and repairs them, fenced by expiry.</span><em>ADR 0007 · 0052</em></li></ol>
 </div>
+</section>
+<section class="wrap" aria-labelledby="safe-h">
+<p class="eyebrow">How recovery stays safe</p>
+<h2 id="safe-h">Six mechanisms, each tied to the decisions behind it.</h2>
+<div class="rgrid">
+<article class="rcard"><div class="rhead"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z M12 12l8-4.5 M12 12v9 M12 12L4 7.5"/></svg><span class="idx">01</span></div><h3>A domain that stands on its own</h3><p>Business rules sit in plain Python and do not depend on the web framework or the database. The layer boundaries are enforced by a test, so the structure stays as designed as the system grows.</p><div class="adrs"><a class="adr" href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0018-domain-owns-scheduling-policy.md"><span class="num">ADR 0018</span>Domain owns scheduling</a><a class="adr" href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0082-enforce-the-layer-dependencies-with-a-test.md"><span class="num">ADR 0082</span>Layers enforced by a test</a><a class="adr" href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0016-job-lifecycle.md"><span class="num">ADR 0016</span>Job lifecycle</a><a class="adr" href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0084-enforce-the-architecture-index-with-a-test.md"><span class="num">ADR 0084</span>Architecture index test</a></div></article>
+<article class="rcard"><div class="rhead"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3 M5 11h14v10H5z M12 15v2"/></svg><span class="idx">02</span></div><h3>Ownership through leases</h3><p>A job is owned through a renewable lease. The worker renews it continuously for the whole run, and if a renewal fails the worker discards its result instead of writing it against another owner's work.</p><div class="adrs"><a class="adr" href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0005-worker-job-lease-ownership.md"><span class="num">ADR 0005</span>Lease ownership</a><a class="adr" href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0014-continuous-lease-renewal.md"><span class="num">ADR 0014</span>Continuous renewal</a><a class="adr" href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0006-worker-execution-loop.md"><span class="num">ADR 0006</span>Worker execution loop</a><a class="adr" href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0029-cancel-running-job-via-lease-renewal.md"><span class="num">ADR 0029</span>Cancel via renewal</a></div></article>
+<article class="rcard"><div class="rhead"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 9 M20 4v5h-5 M20 12a8 8 0 0 1-13.7 5.6L4 15 M4 20v-5h5"/></svg><span class="idx">03</span></div><h3>Reconciliation as a core mechanism</h3><p>A reconciliation loop finds crashed workers, expired leases and jobs abandoned mid-cancellation, and repairs them. It re-checks lease validity at the moment it acts.</p><div class="adrs"><a class="adr" href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0007-reconciliation-loop.md"><span class="num">ADR 0007</span>Reconciliation loop</a><a class="adr" href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0011-job-reclaim-and-reconciliation-repair.md"><span class="num">ADR 0011</span>Reclaim and repair</a><a class="adr" href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0031-reclaim-a-job-abandoned-mid-cancellation.md"><span class="num">ADR 0031</span>Abandoned mid-cancellation</a><a class="adr" href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0052-fence-reconciliation-lease-delete-by-expiry-at-delete-time.md"><span class="num">ADR 0052</span>Fenced by expiry</a></div></article>
+<article class="rcard"><div class="rhead"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v4 M12 17v4 M5 12H3 M21 12h-2 M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg><span class="idx">04</span></div><h3>One scheduler, elected safely</h3><p>A single scheduler is elected with a database advisory lock, and the cluster tick runs off the event loop so the API stays responsive while the cluster is being managed.</p><div class="adrs"><a class="adr" href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0078-elect-one-scheduler-with-an-advisory-lock.md"><span class="num">ADR 0078</span>Advisory lock election</a><a class="adr" href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0032-move-cluster-tick-execution-off-the-event-loop.md"><span class="num">ADR 0032</span>Tick off the event loop</a><a class="adr" href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0050-split-liveness-from-readiness-and-move-reconciliation-off-the-event-loop.md"><span class="num">ADR 0050</span>Liveness and readiness</a><a class="adr" href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0043-multi-dimensional-best-fit-scheduling.md"><span class="num">ADR 0043</span>Best-fit scheduling</a></div></article>
+<article class="rcard"><div class="rhead"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6 M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span class="idx">05</span></div><h3>Persistence you can reason about</h3><p>Raw psycopg keeps every query and transaction boundary explicit. PostgreSQL and the local backends are held to the same behaviour by shared contract tests, and the schema moves forward through versioned migrations.</p><div class="adrs"><a class="adr" href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0001-use-psycopg-over-sqlalchemy.md"><span class="num">ADR 0001</span>psycopg over an ORM</a><a class="adr" href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0010-postgres-repository-parity.md"><span class="num">ADR 0010</span>Repository parity</a><a class="adr" href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0071-apply-schema-changes-with-versioned-migrations.md"><span class="num">ADR 0071</span>Versioned migrations</a><a class="adr" href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0072-check-the-schema-version-when-the-application-starts.md"><span class="num">ADR 0072</span>Startup schema check</a></div></article>
+<article class="rcard"><div class="rhead"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 11v6 M14 11v6"/></svg><span class="idx">06</span></div><h3>Workers that clean up after themselves</h3><p>A job's command is stopped along with anything it left running, whether the job finishes, times out, is cancelled or loses its owner. A command that cannot start fails with a clear outcome.</p><div class="adrs"><a class="adr" href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0079-kill-what-a-job-command-leaves-running.md"><span class="num">ADR 0079</span>Kill leftovers</a><a class="adr" href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0080-stop-a-jobs-processes-when-their-owner-dies.md"><span class="num">ADR 0080</span>Owner dies</a><a class="adr" href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0081-fail-a-job-whose-command-cannot-start.md"><span class="num">ADR 0081</span>Cannot start</a><a class="adr" href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/adr/0083-end-a-job-when-its-supervisor-ends.md"><span class="num">ADR 0083</span>Supervisor ends</a></div></article>
 </div>
+</section>
+<section class="wrap cta" aria-labelledby="cta-h">
+<div class="cta-box">
+<div><h2 id="cta-h">Read the design in full.</h2><p>The system overview walks the layers, the loops and the data model end to end. For a walkthrough against your own workload, talk to us.</p></div>
+<div class="actions"><a class="btn primary" href="https://github.com/wycliffRotich-dev/aethergrid/blob/main/docs/architecture/01-system-overview.md">Read the system overview</a><a class="btn" href="https://wa.me/254745275288">Talk about your workload</a></div>
+</div>
+</section>
 </main>
-<footer class="wrap">AetherGrid is open source under the MIT licence. © 2026 Wycliffe Kipleting Rotich.</footer>
+<footer class="site-footer">
+<div class="wrap">
+<span class="brandline"><img src="assets/logo-transparent.png" alt="AetherGrid" width="168" height="48" loading="lazy">aethergrid.co.ke · Nairobi, Kenya</span>
+<nav class="icons" aria-label="Contact">
+<a class="ico" href="mailto:wycliffe@aethergrid.co.ke" aria-label="Email Wycliffe" title="Email"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M3.5 6.5l8.5 6.5 8.5-6.5"></path></svg></a>
+<a class="ico" href="https://wa.me/254745275288" aria-label="Message Wycliffe on WhatsApp" title="WhatsApp"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 11.6a8.5 8.5 0 0 1-12.6 7.4L3.5 20.5l1.5-4.3A8.5 8.5 0 1 1 20.5 11.6z"></path><path d="M9 8.6c0 3.4 2.9 6.4 6.4 6.4l1.2-1.6-2-1-1 .8a4.6 4.6 0 0 1-2.8-2.8l.8-1-1-2z"></path></svg></a>
+<a class="ico" href="https://www.linkedin.com/in/rotichkipleting/" aria-label="Wycliffe on LinkedIn" title="LinkedIn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"></rect><path d="M8 10.5V17M8 7.2v.1M12 17v-6.5M12 13.5c0-1.7 1.1-3 2.6-3s2.4 1 2.4 2.8V17"></path></svg></a>
+<a class="ico" href="https://github.com/wycliffRotich-dev" aria-label="Wycliffe on GitHub" title="GitHub"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-4 1.3-4-2-5.6-2.5M14.6 21v-3.2a2.8 2.8 0 0 0-.8-2.2c2.6-.3 5.4-1.3 5.4-5.8a4.5 4.5 0 0 0-1.2-3.1 4.2 4.2 0 0 0-.1-3.1s-1-.3-3.2 1.2a11 11 0 0 0-5.8 0C6.7 3.3 5.7 3.6 5.7 3.6a4.2 4.2 0 0 0-.1 3.1 4.5 4.5 0 0 0-1.2 3.1c0 4.5 2.8 5.5 5.4 5.8a2.8 2.8 0 0 0-.8 2.2V21"></path></svg></a>
+</nav>
+<span class="legal">© 2026 AetherGrid · MIT licensed</span>
+</div>
+</footer>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "c94cfccc464b4d1d961e7bcf355309a6"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>

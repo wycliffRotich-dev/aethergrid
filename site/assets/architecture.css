@@ -1,0 +1,409 @@
+/* AetherGrid architecture page (ADR 0123). Builds on tokens.css and home.css. */
+
+.page-hero {
+  padding-bottom: var(--space-6);
+}
+
+.intro {
+  padding-top: var(--space-8);
+  padding-bottom: var(--space-7);
+  text-align: center;
+}
+
+.intro h1 {
+  font-size: var(--text-h1);
+  line-height: 1.06;
+  letter-spacing: -0.02em;
+}
+
+.intro .lede {
+  max-width: 860px;
+  margin: var(--space-5) auto 0;
+}
+
+.site-nav a[aria-current="page"] {
+  color: var(--accent);
+  box-shadow: inset 0 -2px 0 var(--accent);
+  padding-bottom: 4px;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  max-width: 980px;
+  margin: var(--space-7) auto 0;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  text-align: left;
+}
+
+.facts div {
+  padding: var(--space-5) 22px;
+  background: rgba(14, 20, 27, 0.88);
+}
+
+.facts b {
+  display: block;
+  font: 700 2rem/1 var(--font-display);
+  color: var(--text);
+}
+
+.facts span {
+  display: block;
+  margin-top: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+/* Layers: an onion diagram beside the four descriptions */
+.layers-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-7);
+  align-items: center;
+  margin-top: var(--space-7);
+}
+
+.onion {
+  margin: 0;
+}
+
+.ring {
+  position: relative;
+  border-radius: 28px;
+  border: 1px solid var(--line-strong);
+}
+
+.ring.outer {
+  padding: 56px 40px 40px;
+  background:
+    linear-gradient(90deg, rgba(91, 168, 255, 0.10), rgba(91, 168, 255, 0) 30%, rgba(242, 181, 68, 0) 70%, rgba(242, 181, 68, 0.08)),
+    var(--bg-raised);
+}
+
+.ring.mid {
+  padding: 52px 32px 32px;
+  background: var(--bg-sunken);
+  border-color: rgba(91, 168, 255, 0.45);
+}
+
+.ring.core {
+  display: grid;
+  place-items: center;
+  gap: var(--space-2);
+  padding: 44px 20px;
+  text-align: center;
+  background: radial-gradient(circle at 50% 40%, rgba(242, 181, 68, 0.22), rgba(242, 181, 68, 0.04) 70%);
+  border: 1px solid var(--accent);
+  box-shadow: 0 0 40px rgba(242, 181, 68, 0.15);
+}
+
+.ring.core b {
+  font: 700 1.75rem var(--font-display);
+  color: var(--accent);
+}
+
+.ring.core small {
+  font: 0.75rem var(--font-mono);
+  color: var(--text-muted);
+}
+
+.tag {
+  position: absolute;
+  font: 500 0.75rem var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ring.outer > .tag.left {
+  top: 20px;
+  left: 28px;
+  color: var(--info);
+}
+
+.ring.outer > .tag.right {
+  top: 20px;
+  right: 28px;
+  color: var(--ok);
+}
+
+.ring.mid > .tag.top {
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--text);
+}
+
+.onion figcaption {
+  margin-top: var(--space-4);
+  font: 0.8125rem var(--font-mono);
+  color: var(--text-faint);
+  text-align: center;
+}
+
+.onion .arrow {
+  color: var(--accent);
+}
+
+.layer-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.layer-list li {
+  padding: 18px 22px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+}
+
+.layer-list h3 {
+  font-size: 1.0625rem;
+}
+
+.layer-list p {
+  margin: 6px 0 0;
+  font-size: 0.9375rem;
+  color: var(--text-muted);
+}
+
+.layer-list .l-pres {
+  border-left-color: var(--info);
+}
+
+.layer-list .l-app {
+  border-left-color: var(--text-faint);
+}
+
+.layer-list .l-dom {
+  border-left-color: var(--accent);
+}
+
+.layer-list .l-inf {
+  border-left-color: var(--ok);
+}
+
+/* The life of a job */
+.band-flow {
+  background: var(--bg-sunken);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.flow {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin: var(--space-7) 0 0;
+  padding: 0;
+  counter-reset: none;
+}
+
+.flow li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 22px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+}
+
+.flow li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 34px;
+  right: -17px;
+  width: 18px;
+  height: 2px;
+  background: var(--accent);
+}
+
+.flow .fstep {
+  font: 0.75rem var(--font-mono);
+  color: var(--accent);
+}
+
+.flow b {
+  font: 600 1.125rem var(--font-display);
+}
+
+.flow span:not(.fstep) {
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.flow em {
+  margin-top: auto;
+  font: normal 0.75rem var(--font-mono);
+  color: var(--text-faint);
+}
+
+/* Recovery mechanisms */
+.rgrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  margin-top: var(--space-7);
+}
+
+.rcard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: 26px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  transition: border-color 0.2s;
+}
+
+.rcard:hover {
+  border-color: var(--line-strong);
+}
+
+.rhead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--accent);
+}
+
+.rhead .idx {
+  font: 0.75rem var(--font-mono);
+  color: var(--text-faint);
+}
+
+.rcard h3 {
+  font-size: var(--text-h3);
+}
+
+.rcard p {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--text-muted);
+}
+
+.adrs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.adr {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 0.875rem;
+  color: var(--text);
+}
+
+.adr .num {
+  flex: none;
+  font: 0.75rem var(--font-mono);
+  color: var(--accent);
+}
+
+.adr:hover {
+  color: var(--accent-hover);
+}
+
+/* Closing call to action */
+.cta {
+  padding-top: 0;
+}
+
+.cta-box {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-6);
+  padding: 40px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(120deg, rgba(242, 181, 68, 0.10), rgba(91, 168, 255, 0.06)), var(--bg-raised);
+}
+
+.cta-box h2 {
+  margin: 0;
+  text-align: left;
+}
+
+.cta-box p {
+  max-width: 560px;
+  margin: var(--space-3) 0 0;
+  color: var(--text-muted);
+}
+
+.cta-box .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+@media (max-width: 1000px) {
+  .flow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .flow li::after {
+    display: none;
+  }
+
+  .rgrid,
+  .layers-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 700px) {
+  .facts,
+  .flow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ring.outer {
+    padding: 52px 16px 16px;
+  }
+
+  .ring.mid {
+    padding: 48px 14px 14px;
+  }
+
+  .cta-box {
+    padding: var(--space-5);
+  }
+}
+
+/* Sections that are also .wrap keep their vertical rhythm */
+section.wrap {
+  padding-top: var(--space-8);
+  padding-bottom: var(--space-8);
+}
+
+section.wrap.intro {
+  padding-top: var(--space-8);
+  padding-bottom: var(--space-7);
+}
+
+section.wrap.cta {
+  padding-top: 0;
+}
+
+.cta-box > div:first-child {
+  flex: 1 1 420px;
+  max-width: 620px;
+}
