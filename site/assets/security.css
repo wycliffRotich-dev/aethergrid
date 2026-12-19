@@ -1,0 +1,24 @@
+/* AetherGrid security page (ADR 0123). Shares the inner page layout in architecture.css. */
+
+.gates li {
+  border-top: 2px solid var(--accent);
+}
+
+.gates li:last-child {
+  border-top-color: var(--ok);
+}
+
+.gates b::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: middle;
+}
+
+.gates li:last-child b::before {
+  background: var(--ok);
+}
