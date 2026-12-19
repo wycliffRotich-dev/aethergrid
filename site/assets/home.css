@@ -1093,12 +1093,6 @@ html {
   animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  html {
-    scroll-behavior: smooth;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   @view-transition {
     navigation: none;

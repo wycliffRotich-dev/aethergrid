@@ -362,3 +362,48 @@ passed all 187. Chrome 158 reported support for speculation rules and
 view transitions in headless use, but headless mode did not activate a
 prerendered page, so instant activation is to be confirmed in a
 desktop browser after deploy.
+
+2026-12-19. Seamless handoff deployed, and a lesson about recovering a
+Pages deploy. Pull request #650 passed CI run 50530893045 and container
+hardening run 50530893077. Its merge, aad19ad, failed to deploy: GitHub
+Pages answered the first attempt of run 50531356093 with "Deployment
+failed, try again later" after the artifact had been found and the
+deployment created, while githubstatus.com reported no incident.
+Re-running only the failed job then failed for a different reason. The
+deploy job uploads and deploys in one job, so the re-run uploaded a
+second artifact named github-pages into the same run, and deploy-pages
+refuses a run that holds two. A fresh run from workflow_dispatch,
+50531976794, uploaded one artifact and deployed, and the served home.css
+then carried the 260 millisecond cross fade. Deleting the two artifacts
+from run 50531356093 and re-running it brought the commit's checks back
+to green (attempt , ). The recovery for a failed
+Pages deploy is therefore a fresh run, gh workflow run deploy-site.yml
+--ref main, and never a re-run of the failed job.
+
+2026-12-19. Platform, Solutions and About open pages, not sections.
+After the handoff work, every nav link moved between pages without a
+visible jump except these three. They pointed at sections of the home
+page, so from any other page a click opened the home page and then had
+to reach a point 1,710 to 5,100 pixels down. Measured in Chrome, the
+smooth scrolling added in #650 made the page show its top and then
+slide down for about 600 milliseconds; without it the page snapped.
+Landing directly on the section was tried and still showed a change of
+page mid scroll, so the fix is structural. Platform now opens
+platform.html, built from the home page's how it works and sixteen
+guarantees sections word for word. Solutions opens why.html, an
+existing page on the approved design that no page linked to. About
+opens about.html, rebuilt from the home page's founder and stack
+sections word for word. Every page carries the same seven page links
+and marks only itself as current. The home page keeps its sections.
+The smooth scrolling rule is removed because nothing uses it, and
+site.css is deleted because no page loads it. tests/website/
+test_site_nav_pages.py was written first and failed all 13 of its tests
+against main; the handoff and navigation tests were extended to the two
+new pages, the smooth scrolling test was inverted, and the retiring
+exception for site.css was removed, which together failed 8 checks
+against main. With the change tests/website passed 213. Pointing the
+Security page's Platform link back at the home section failed exactly
+the nav check for that page; restoring it passed all 213. In headless
+Chrome, all 48 nav clicks from every page to every other page opened
+at the top with no scrolling, with the logo and the nav at the same
+position and the right link marked current.

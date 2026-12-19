@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The platform | AetherGrid</title>
+<meta name="description" content="The AetherGrid platform: one owner per job through a time-bound lease, and sixteen guarantees the system enforces, each tied to a public decision record.">
+<meta name="theme-color" content="#0B0F14">
+<meta property="og:type" content="website">
+<meta property="og:title" content="The platform | AetherGrid">
+<meta property="og:description" content="One owner per job, a clock on every claim, and sixteen guarantees the system enforces.">
+<meta property="og:url" content="https://aethergrid.co.ke/platform.html">
+<meta property="og:image" content="https://aethergrid.co.ke/assets/logo.png">
+<link rel="canonical" href="https://aethergrid.co.ke/platform.html">
+<link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+<link rel="manifest" href="assets/icons/site.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;family=Space+Grotesk:wght@500;600;700&amp;display=optional" rel="stylesheet">
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/home.css">
+<link rel="stylesheet" href="assets/architecture.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="hero-bg page-hero">
+<span class="skip">Background: a data center aisle between rows of server racks lit in blue.</span>
+<header class="site-header">
+<div class="wrap bar">
+<a class="brand" href="index.html" aria-label="AetherGrid home"><img src="assets/logo-transparent.png" alt="AetherGrid, open-source distributed AI orchestrator" width="266" height="76"></a>
+<nav class="site-nav" aria-label="Main">
+<a href="platform.html" aria-current="page">Platform</a>
+<a href="why.html">Solutions</a>
+<a href="architecture.html">Architecture</a>
+<a href="how.html">Reliability</a>
+<a href="security.html">Security</a>
+<a href="proof.html">Open source</a>
+<a href="about.html">About</a>
+</nav>
+</div>
+</header>
+<section class="wrap intro" aria-labelledby="pl-h">
+<p class="eyebrow">The platform · sixteen guarantees · each on the record</p>
+<h1 id="pl-h">The guarantees AetherGrid enforces.</h1>
+<p class="lede">A job has one owner at a time, held through a time-bound lease. Around that rule sit sixteen guarantees, each tied to the decision record that explains it.</p>
+</section>
+</div>
+<main id="main">
+<section class="wrap" aria-labelledby="how-h">
+<p class="eyebrow">How it works</p>
+<h2 id="how-h">One owner per job. A clock on every claim.</h2>
+<div class="grid-3">
+<article class="card"><div class="step">01 · Claim</div><h3>A worker takes a lease</h3><p>The scheduler matches the job to a node and the database grants one worker a time-bound lease. Nobody else can hold it at the same moment.</p><div class="cite">ADR 0005 · 0043</div></article>
+<article class="card"><div class="step">02 · Renew</div><h3>It proves it is alive</h3><p>While it works, the owner renews the lease. Every renewal, release and result is checked against the lease it holds. A late renewal is refused and recorded.</p><div class="cite">ADR 0014 · 0034 · 0038</div></article>
+<article class="card"><div class="step">03 · Recover</div><h3>Reconciliation takes over</h3><p>When a lease runs out, reconciliation reclaims the job, stops what the old owner left running, and hands it to a healthy worker. Every step is an event on the job's timeline.</p><div class="cite">ADR 0007 · 0080 · 0107</div></article>
+</div>
+</section>
+<section class="wrap" id="platform" aria-labelledby="platform-h">
+<p class="eyebrow">The platform</p>
+<h2 id="platform-h">Sixteen guarantees the system enforces, not habits teams have to remember.</h2>
+<div class="features">
+<article class="feature"><span class="group">Ownership</span><h3>Lease fencing</h3><p>Renewals, releases and results are checked against the lease the caller holds. A stale owner is refused.</p><span class="cite">ADR 0034 · 0036 · 0038</span></article>
+<article class="feature"><span class="group">Ownership</span><h3>Process supervision</h3><p>When a job ends or its owner dies, every process it started is stopped.</p><span class="cite">ADR 0079 · 0080</span></article>
+<article class="feature"><span class="group">Ownership</span><h3>Recorded reclaims</h3><p>Reclaimed leases and refused renewals are stored, so the history of ownership can be audited.</p><span class="cite">ADR 0107 · 0108</span></article>
+<article class="feature"><span class="group">Ownership</span><h3>Bounded retries</h3><p>A caller sets a retry budget on each job, and agents back off on transient failures.</p><span class="cite">ADR 0112</span></article>
+<article class="feature"><span class="group">Isolation</span><h3>Tenant isolation</h3><p>Every record carries a tenant. PostgreSQL refuses a row without one, and reads are scoped.</p><span class="cite">ADR 0064 · 0068 · 0075</span></article>
+<article class="feature"><span class="group">Isolation</span><h3>Tenant-bound placement</h3><p>A job is placed only on nodes that belong to its own tenant.</p><span class="cite">ADR 0069</span></article>
+<article class="feature"><span class="group">Isolation</span><h3>Scoped API keys</h3><p>Every route but the health probes needs a key, and powers that widen reach need an explicit scope.</p><span class="cite">ADR 0054</span></article>
+<article class="feature"><span class="group">Isolation</span><h3>Least-privilege demo</h3><p>The public demo reads through views, with a database role that can do nothing else.</p><span class="cite">ADR 0097 · 0098</span></article>
+<article class="feature"><span class="group">Scheduling</span><h3>Best-fit placement</h3><p>Work is matched to nodes across several resource dimensions and constraints.</p><span class="cite">ADR 0043</span></article>
+<article class="feature"><span class="group">Scheduling</span><h3>One elected scheduler</h3><p>A PostgreSQL advisory lock elects a single scheduler across every replica.</p><span class="cite">ADR 0078</span></article>
+<article class="feature"><span class="group">Operations</span><h3>Liveness and readiness</h3><p>Separate health probes, with reconciliation kept off the request path.</p><span class="cite">ADR 0050</span></article>
+<article class="feature"><span class="group">Operations</span><h3>Rate limits and logs</h3><p>Per-key rate limiting and structured logs for every request and background loop.</p><span class="cite">ADR 0021 · 0022</span></article>
+<article class="feature"><span class="group">Change</span><h3>Rehearsed upgrades</h3><p>Seed the last release, upgrade it, then compare rows, schema, API start and job command.</p><span class="cite">ADR 0085 to 0089</span></article>
+<article class="feature"><span class="group">Change</span><h3>Versioned migrations</h3><p>Schema changes are versioned, and the app refuses to start on the wrong version.</p><span class="cite">ADR 0071 · 0072</span></article>
+<article class="feature"><span class="group">Security</span><h3>Hardened containers</h3><p>Read-only, no Linux capabilities, non-root, and enforced by checks that are proven to fail.</p><span class="cite">ADR 0059 · 0060 · 0061</span></article>
+<article class="feature"><span class="group">Security</span><h3>Architecture under test</h3><p>Domain-driven layers whose dependencies, and the architecture index, are checked by tests.</p><span class="cite">ADR 0082 · 0084</span></article>
+</div>
+</section>
+</main>
+<footer class="site-footer">
+<div class="wrap">
+<span class="brandline"><img src="assets/logo-transparent.png" alt="AetherGrid" width="168" height="48" loading="lazy">aethergrid.co.ke · Nairobi, Kenya</span>
+<nav class="icons" aria-label="Contact">
+<a class="ico" href="mailto:wycliffe@aethergrid.co.ke" aria-label="Email Wycliffe" title="Email"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M3.5 6.5l8.5 6.5 8.5-6.5"></path></svg></a>
+<a class="ico" href="https://wa.me/254745275288" aria-label="Message Wycliffe on WhatsApp" title="WhatsApp"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 11.6a8.5 8.5 0 0 1-12.6 7.4L3.5 20.5l1.5-4.3A8.5 8.5 0 1 1 20.5 11.6z"></path><path d="M9 8.6c0 3.4 2.9 6.4 6.4 6.4l1.2-1.6-2-1-1 .8a4.6 4.6 0 0 1-2.8-2.8l.8-1-1-2z"></path></svg></a>
+<a class="ico" href="https://www.linkedin.com/in/rotichkipleting/" aria-label="Wycliffe on LinkedIn" title="LinkedIn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"></rect><path d="M8 10.5V17M8 7.2v.1M12 17v-6.5M12 13.5c0-1.7 1.1-3 2.6-3s2.4 1 2.4 2.8V17"></path></svg></a>
+<a class="ico" href="https://github.com/wycliffRotich-dev" aria-label="Wycliffe on GitHub" title="GitHub"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-4 1.3-4-2-5.6-2.5M14.6 21v-3.2a2.8 2.8 0 0 0-.8-2.2c2.6-.3 5.4-1.3 5.4-5.8a4.5 4.5 0 0 0-1.2-3.1 4.2 4.2 0 0 0-.1-3.1s-1-.3-3.2 1.2a11 11 0 0 0-5.8 0C6.7 3.3 5.7 3.6 5.7 3.6a4.2 4.2 0 0 0-.1 3.1 4.5 4.5 0 0 0-1.2 3.1c0 4.5 2.8 5.5 5.4 5.8a2.8 2.8 0 0 0-.8 2.2V21"></path></svg></a>
+</nav>
+<span class="legal">© 2026 AetherGrid · MIT licensed</span>
+</div>
+</footer>
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "c94cfccc464b4d1d961e7bcf355309a6"}'></script><!-- End Cloudflare Web Analytics -->
+<script type="speculationrules">
+{"prerender": [{"where": {"or": [{"href_matches": "/"}, {"href_matches": "/*.html"}]}, "eagerness": "moderate"}]}
+</script>
+</body>
+</html>

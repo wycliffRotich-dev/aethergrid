@@ -8,7 +8,16 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 SHARED = ROOT / "site" / "assets" / "home.css"
-REBUILT = ["index.html", "architecture.html", "security.html", "how.html", "proof.html", "why.html"]
+REBUILT = [
+    "index.html",
+    "platform.html",
+    "why.html",
+    "architecture.html",
+    "how.html",
+    "security.html",
+    "proof.html",
+    "about.html",
+]
 SPECULATION = re.compile(r'<script type="speculationrules">(.*?)</script>', re.S)
 FONTS = re.compile(r'href="(https://fonts\.googleapis\.com/css2\?[^"]+)"')
 
@@ -50,10 +59,7 @@ def test_the_cross_fade_is_long_enough_to_read_as_one_page() -> None:
     assert "animation-timing-function:" in rule.group(1)
 
 
-def test_links_within_a_page_scroll_smoothly_unless_motion_is_reduced() -> None:
-    allowed = re.search(
-        r"@media \(prefers-reduced-motion: no-preference\)\s*\{(.*?)\n\}", css(), re.S
-    )
-    assert allowed and "scroll-behavior: smooth" in allowed.group(1)
-    outside = css().replace(allowed.group(0), "")
-    assert "scroll-behavior: smooth" not in outside
+def test_no_page_slides_into_place_after_it_opens() -> None:
+    # Smooth scrolling also animated the jump to a section when a page opened on one,
+    # so the page showed its top and then slid down. Nav links now open pages at their top.
+    assert "scroll-behavior" not in css()
