@@ -8,8 +8,16 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / "site" / "assets"
 SHARED = ASSETS / "home.css"
-REBUILT = ["index.html", "architecture.html", "security.html", "how.html", "proof.html", "why.html"]
-RETIRING = {"site.css"}  # still loaded by the about page until it is rebuilt
+REBUILT = [
+    "index.html",
+    "platform.html",
+    "why.html",
+    "architecture.html",
+    "how.html",
+    "security.html",
+    "proof.html",
+    "about.html",
+]
 LAYOUT_PROPERTIES = re.compile(r"\b(padding|margin|border(?!-radius)|height|line-height)[\w-]*\s*:")
 
 
@@ -61,9 +69,7 @@ def test_the_page_behind_the_transition_is_never_white() -> None:
     assert any("scrollbar-gutter: stable" in body for body in html_rules)
 
 
-@pytest.mark.parametrize(
-    "sheet", sorted(p.name for p in ASSETS.glob("*.css") if p.name not in RETIRING)
-)
+@pytest.mark.parametrize("sheet", sorted(p.name for p in ASSETS.glob("*.css")))
 def test_marking_the_current_page_does_not_move_the_nav(sheet: str) -> None:
     for body in blocks(css(ASSETS / sheet), 'aria-current="page"'):
         assert not LAYOUT_PROPERTIES.search(body), f"{sheet}: {body.strip()}"
