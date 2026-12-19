@@ -407,3 +407,24 @@ the nav check for that page; restoring it passed all 213. In headless
 Chrome, all 48 nav clicks from every page to every other page opened
 at the top with no scrolling, with the logo and the nav at the same
 position and the right link marked current.
+
+2026-12-19. Pages, not sections, deployed. Pull request #651 passed CI
+run 50533579593 and container hardening run 50533579613. The merge, a85654b,
+was deployed by run 50534095526 of deploy-site.yml. platform.html,
+about.html and why.html answered 200 and site.css answered 404.
+
+2026-12-19. Home joins the navigation. With every nav link opening a
+page, the only way back to the home page was the logo, which visitors
+do not reliably recognise as a link. Every page's nav now starts with
+Home, marked current on the home page. At the old spacing of 28 pixels,
+eight links pushed the nav under the logo at 1024 pixels wide and onto
+two lines at 768; at 20 pixels, applied at 1180 pixels and below, the
+header measured the same height as the seven link layout at 1440, 1280,
+1100, 1024 and 768 pixels, and on a 390 pixel phone the nav took two
+rows instead of three. tests/website/test_site_nav_pages.py was
+extended first and failed 9 of its 14 tests against main. With the
+change tests/website passed 214. Widening the gap back to 28 pixels
+failed exactly the spacing check; restoring it passed all 214. In
+headless Chrome all 56 nav clicks, from every page to every other page
+including home, opened at the top with no scrolling, with the logo and
+the nav at the same position and the right link marked current.

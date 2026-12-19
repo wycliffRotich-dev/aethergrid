@@ -8,6 +8,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / "site"
 NAV = [
+    ("Home", "index.html"),
     ("Platform", "platform.html"),
     ("Solutions", "why.html"),
     ("Architecture", "architecture.html"),
@@ -16,7 +17,8 @@ NAV = [
     ("Open source", "proof.html"),
     ("About", "about.html"),
 ]
-PAGES = ["index.html"] + [href for _, href in NAV]
+PAGES = [href for _, href in NAV]
+SHARED = SITE / "assets" / "home.css"
 
 
 def page(name: str) -> str:
@@ -37,7 +39,7 @@ def expected_nav(current: str) -> str:
 
 
 @pytest.mark.parametrize("name", PAGES)
-def test_every_page_offers_the_same_seven_pages_and_marks_only_itself(name: str) -> None:
+def test_every_page_offers_the_same_eight_pages_and_marks_only_itself(name: str) -> None:
     navs = re.findall(r'<nav class="site-nav" aria-label="Main">.*?</nav>', page(name), re.S)
     assert navs == [expected_nav(name)]
 
@@ -72,3 +74,11 @@ def test_the_new_pages_are_built_like_the_rest(name: str) -> None:
 
 def test_the_old_stylesheet_is_gone() -> None:
     assert not (SITE / "assets" / "site.css").exists()
+
+
+def test_the_eight_links_stay_on_one_line_down_to_1024px() -> None:
+    # Measured in Chrome: at 28px apart, eight links pushed the nav under the logo at 1024px
+    # and onto two lines at 768px. At 20px they match the seven-link layout at every width.
+    css = re.sub(r"/\*.*?\*/", "", SHARED.read_text(encoding="utf-8"), flags=re.S)
+    rule = re.search(r"@media \(max-width: 1180px\)\s*\{\s*\.site-nav\s*\{([^}]*)\}", css)
+    assert rule and re.search(r"column-gap:\s*20px;", rule.group(1))
