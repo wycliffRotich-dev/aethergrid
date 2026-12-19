@@ -175,3 +175,34 @@ passed 110. Pointing the link for ADR 0079 at a file that does not exist
 failed exactly the test that opens each linked file, while the citation
 test still passed, because the number 0079 exists; restoring the file
 passed all 110.
+
+2026-12-19. Architecture page deployed. Pull request #644 passed CI run
+50487370261: the changes and frontend jobs, and the PostgreSQL and
+SQLite test jobs on Python 3.11 and 3.12, with the browser suite skipped
+for a pull request that does not touch the frontend. Container
+hardening, run 50487370251, and CodeQL passed on the same pull request.
+The merge, c65fc14, was deployed by run 50487822621 of deploy-site.yml.
+The served architecture page and architecture.css each returned status
+200 with the expected type, and the served page loaded architecture.css
+and not site.css, carried no consultation wording, and linked all 24
+decision records.
+
+2026-12-19. Security page. site/security.html was rebuilt whole on the
+approved design. It loads tokens.css, home.css, architecture.css for the
+layout the inner pages share, and a new site/assets/security.css, and no
+longer loads site.css. Every sentence of the six control areas and all
+24 links to their decision records were kept as they were, and the link
+to SECURITY.md stayed. The page adds a row of four facts and a strip of
+five checks, key, scope, rate limit, tenant and lease fence, each taken
+from a statement the page already made. The strip's heading says the
+checks stand between a caller and the work rather than that every
+request meets all five, because the lease fence applies to workers
+reporting on their own jobs. The consultation band became a closing box
+that links the security policy and offers to talk about the reader's
+review. tests/website/test_site_security.py was written first and failed
+6 of its 12 tests against the old page: it loaded site.css, had no
+control cards in the new design, carried two consultation phrases, had
+no checks strip and had no contact icons. With the new page it passed
+12, and tests/website passed 122. Renaming the rate limit check failed
+exactly the test that holds the five checks in order; restoring the file
+passed all 122.
