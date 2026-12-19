@@ -141,3 +141,37 @@ it passed 17, and tests/website passed 99. Changing one citation on the
 page from ADR 0005 to ADR 0999 failed exactly the citation test, which
 reported 999 as cited but missing; restoring the file passed all 99.
 The page claims 115+ decisions; docs/adr holds 120.
+
+2026-12-19. Home page deployed. Pull request #643 passed CI run
+50485135868: the changes and frontend jobs, and the PostgreSQL and
+SQLite test jobs on Python 3.11 and 3.12. The browser suite was skipped,
+as the changes job decides for a pull request that does not touch the
+frontend. Container hardening, run 50485135761, and CodeQL, which run
+separately, passed on the same pull request. The merge, 0d8b7d8, was
+deployed by run 50485595430 of deploy-site.yml, and the served site was
+then read. The home page and the seven files it newly depends on
+(tokens.css, home.css, lease-demo.js, datacenter.webp, the transparent
+logo, the founder's photo and the CV) each returned status 200 with the
+expected type, and the served home page carried the new title, loaded
+home.css and not site.css, contained no "Book a consultation", and kept
+the Cloudflare Web Analytics beacon.
+
+2026-12-19. Architecture page. site/architecture.html was rebuilt whole
+on the approved design. It loads tokens.css, home.css and a new
+site/assets/architecture.css, and no longer loads site.css. Every
+sentence of the four layer descriptions and the six recovery
+mechanisms, and all 24 links to their decision records, were kept as
+they were. The page adds a diagram of the layers with the domain at the
+centre, a row of four facts the page already stated, and a five step
+strip, the life of a job, drawn from those same statements. The
+consultation band became a closing box that links the system overview
+and offers to talk about the reader's workload in the company's voice,
+and the old footer was replaced by the home page's.
+tests/website/test_site_architecture.py was written first and failed 5
+of its 11 tests against the old page, which loaded site.css, had no
+recovery cards in the new design, carried two consultation phrases, and
+had no contact icons. With the new page it passed 11, and tests/website
+passed 110. Pointing the link for ADR 0079 at a file that does not exist
+failed exactly the test that opens each linked file, while the citation
+test still passed, because the number 0079 exists; restoring the file
+passed all 110.
