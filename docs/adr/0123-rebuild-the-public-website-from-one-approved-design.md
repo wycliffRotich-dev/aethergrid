@@ -295,3 +295,39 @@ and a first person "Tell me", and had no contact icons. With the new
 page it passed 12, and tests/website passed 156. Pointing the link for
 ADR 0087 at a file that does not exist failed exactly the test that
 opens each linked file; restoring the file passed all 156.
+
+2026-12-19. Why page deployed. Pull request #648 passed CI run
+50528525421: the changes and frontend jobs, and the PostgreSQL and
+SQLite test jobs on Python 3.11 and 3.12, with the browser suite skipped
+for a pull request that does not touch the frontend. Container
+hardening, run 50528525491, and CodeQL passed on the same pull request.
+The merge, 225e6bb, was deployed by run 50528998276 of deploy-site.yml.
+The served why page and why.css each returned status 200 with the
+expected type, and the served page loaded why.css and not site.css,
+carried no consultation wording and no "Tell me", and linked all 18
+decision records.
+
+2026-12-19. Smooth navigation between pages. Moving between pages on the
+live site jumped. Measured in headless Chrome at 1440 pixels, the nav
+links sat 2 pixels higher on the inner pages than on the home and why
+pages, because the inner pages marked the current link with 4 pixels of
+bottom padding; each page also painted from blank, with no handoff
+between them. The current link is now marked with an underline that
+takes no space, and after the change the logo and the nav measured the
+same on all seven pages. The shared home.css now declares a cross
+document view transition, names the header so the browser holds it
+still while the page underneath cross fades in 180 milliseconds, turns
+the transition off for readers who ask for reduced motion, paints the
+page background dark from the first frame, and keeps the scrollbar
+gutter stable. Browsers without view transitions navigate as before.
+No script, build step or dependency was added. The fonts still load
+from Google Fonts with display swap, so a first visit can still reflow
+once when they arrive; self hosting them is a later pull request.
+tests/website/test_site_navigation.py was written first and failed 5 of
+its 17 tests against the stylesheets on main: no view transition, no
+named header, no reduced motion rule, no dark page background, and a
+current link marked with padding in architecture.css. With the change
+it passed 17, and tests/website passed 173. Removing the reduced motion
+rule failed exactly the test that requires it; restoring the file
+passed all 173. The old site.css, still loaded by the about page, is
+left out of the padding check until that page is rebuilt.
