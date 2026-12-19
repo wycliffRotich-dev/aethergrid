@@ -104,3 +104,17 @@ as application/manifest+json, all with status 200, and the home page
 linked the SVG icon and favicon.ico with no inline icon left. The
 decision is accepted; the rest of the rebuild lands in later pull
 requests, each adding its own entry here.
+
+2026-12-19. Design tokens. The approved design's colours, fonts, type
+scale, spacing and radii were added as custom properties in a new file,
+site/assets/tokens.css, which no page loads yet. Changing the colours
+inside site.css would have turned all seven live pages dark and amber
+while they kept their old layouts, so each page instead moves to the new
+design whole, in its own pull request. tests/website/test_site_tokens.py
+was written first and failed 30 of 30 with the file missing. It pins each
+approved colour, requires the three approved font families, requires a
+reduced-motion rule, and computes the WCAG 2.2 contrast ratio of eleven
+text and background pairs. With the colours exactly as approved, it
+failed one: white text on the danger red, #E5484D, measured 3.91:1,
+below the 4.5:1 that AA requires for body text. The red was deepened to
+#C93A3F, 5.05:1, and tests/website passed, 82 tests.
