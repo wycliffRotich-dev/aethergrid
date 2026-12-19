@@ -165,6 +165,13 @@ section {
   color: var(--accent);
 }
 
+/* Eight links stay on one line beside the logo down to 1024px. */
+@media (max-width: 1180px) {
+  .site-nav {
+    column-gap: 20px;
+  }
+}
+
 .hero {
   display: flex;
   flex-wrap: wrap;
