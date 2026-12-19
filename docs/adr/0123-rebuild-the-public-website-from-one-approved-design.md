@@ -237,3 +237,32 @@ first person "Tell me", and had no contact icons. With the new page it
 passed 11, and tests/website passed 133. Renaming one failure scenario
 failed exactly the test that holds the six scenarios in their order;
 restoring the file passed all 133.
+
+2026-12-19. Reliability page deployed. Pull request #646 passed CI run
+50489839017: the changes and frontend jobs, and the PostgreSQL and
+SQLite test jobs on Python 3.11 and 3.12, with the browser suite skipped
+for a pull request that does not touch the frontend. Container
+hardening, run 50489839083, and CodeQL passed on the same pull request.
+The merge, 6c2837e, was deployed by run 50490279603 of deploy-site.yml.
+The served reliability page and reliability.css each returned status
+200 with the expected type, and the served page loaded reliability.css
+and not site.css, carried no consultation wording and no "Tell me",
+linked all 17 decision records, and showed all six failure scenarios.
+
+2026-12-19. Open source page. site/proof.html was rebuilt whole on the
+approved design. It loads tokens.css, home.css, architecture.css for the
+shared inner page layout, and a new site/assets/proof.css, and no longer
+loads site.css. Every sentence of the six ways to verify AetherGrid and
+every one of their six destinations were kept as they were. Each card
+now ends in a box that names where it leads, and the page carries the
+home page's evidence strip unchanged, each headline number linked to its
+proof: the decision records, the CI workflow, the commit history and
+the licence. The consultation band kept its heading and offers to talk
+about the reader's review beside a link to the repository.
+tests/website/test_site_proof.py was written first and failed 6 of its
+11 tests against the old page: it loaded site.css, had no evidence
+strip, had no destination boxes, carried two consultation phrases, and
+had no contact icons. With the new page it passed 11, and tests/website
+passed 144. Pointing the releases card at the tags page instead failed
+exactly the test that holds the six destinations in order; restoring
+the file passed all 144.
