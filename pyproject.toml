@@ -66,6 +66,7 @@ exclude = ["frontend*"]
 "app.infrastructure.migrations" = ["versions/*.sql"]
 
 [tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"
 markers = [
     "slow: exercises real timing (e.g. connection pool timeouts); excluded from the default fast run",
 ]
