@@ -9,7 +9,6 @@ docs
 *.db
 .env
 .env.*
-!.env.example
 .ruff_cache
 .mypy_cache
 htmlcov
