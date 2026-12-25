@@ -75,3 +75,9 @@ bundle with no origin, which is the failure of deployment 5397a99f.
 Through npm run build:demo, tsc stopped first on the two imports the
 removal left unused. Restoring the file, byte for byte, passed all 288
 tests and made a build without the variable stop again.
+
+2026-12-25. Merged as 84e6450 (#662); its CI built the demo with the
+origin. The build of that commit was checked in headless Chromium
+before and after it was published as deployment ec8a0165, and ADR 0124
+records the results. The check is a script run by hand, outside the
+repository. Making it part of the publishing steps is left open.
