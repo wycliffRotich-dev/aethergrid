@@ -77,3 +77,15 @@ and the frontend passed 281, and the demo build and lint were clean.
 Showing "after the run" when the record was read before the job
 completed failed exactly the test for that rule; restoring the file
 passed all 153.
+
+2026-12-25. The change is live. #660 passed every CI check, e2e
+included, and was merged as fe1c754. The demo is published by hand
+(ADR 0119), so main was built with npm run build:demo and uploaded
+with Wrangler 4.177.0 to the aethergrid-demo Pages project as
+deployment 5397a99f: Production, branch main, source fe1c754. Before
+the upload a guard confirmed the tree was main at origin/main with no
+local changes. After it, demo.aethergrid.co.ke served the bundle
+demo-j-NbTYiE.js, which holds the plain sentence and "after the run"
+once each, sent the Content-Security-Policy header, and served the
+recorded run b0e4df10 with its 10 events unchanged. Wrangler was then
+logged out, so no Cloudflare token stays on the laptop.
