@@ -33,9 +33,9 @@ describe("the dashboard", () => {
   it("lists the events oldest first", () => {
     const { container } = render(<Dashboard snapshot={real} />);
     const rows = [...container.querySelectorAll('[aria-label="events"] li')].map((li) => li.textContent);
-    expect(rows).toHaveLength(real.events.length);
+    expect(rows).toHaveLength(real.events.length + real.refusals.length);
     expect(rows[0]).toContain("JobCreated");
-    expect(rows.at(-1)).toContain("JobCompleted");
+    expect(rows.at(-2)).toContain("JobCompleted");
   });
 
   it("ends the axis just past the refusal", () => {
