@@ -141,6 +141,19 @@ jobs:
           # build refuses to make the page without it (ADR 0125).
           AETHERGRID_DEMO_API_ORIGIN: https://demo.aethergrid.co.ke
         run: npm run build:demo
+      - name: Install Chromium for the demo check
+        run: npx playwright install --with-deps chromium
+      - name: Check the demo page in a browser
+        # The built page must render its record (ADR 0126). A page that can
+        # only say the record could not be read fails here, before merge.
+        run: npm run check:demo
+      - name: Upload the demo check results on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: demo-check-results
+          path: frontend/test-results/
+          retention-days: 7
 
   changes:
     # Tells the e2e job whether a pull request touches the frontend or
