@@ -6,6 +6,8 @@ import tailwindcss from "tailwindcss";
 import { defineConfig } from "vite";
 
 import { realRunSnapshot } from "./src/demo/fixtures/realRunSnapshot.ts";
+import { originOf } from "./src/demo/origin.ts";
+import { requireOrigin } from "./src/tooling/demoOrigin.ts";
 import { publishRecordedRun, serveAtRoot } from "./src/tooling/demoPublish.ts";
 
 // The build of the demo page (ADR 0117). It has its own entry, its own
@@ -17,7 +19,7 @@ export const DEMO_DEV_PORT = 5174;
 const headers = readFileSync(new URL("demo.headers", import.meta.url), "utf8");
 
 export default defineConfig({
-  plugins: [react(), publishRecordedRun(realRunSnapshot, headers), serveAtRoot()],
+  plugins: [react(), requireOrigin(originOf), publishRecordedRun(realRunSnapshot, headers), serveAtRoot()],
   publicDir: false,
   envPrefix: DEMO_ENV_PREFIX,
   css: {

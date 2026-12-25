@@ -181,3 +181,22 @@ describe("the root of the published page", () => {
     expect(config).toMatch(/plugins:\s*\[[^\]]*serveAtRoot\(\)/);
   });
 });
+
+const clientSource =
+  Object.values(
+    import.meta.glob<string>("../demo/client.ts", { query: "?raw", import: "default", eager: true }),
+  )[0] ?? "";
+
+describe("the origin of a build", () => {
+  it("is required by the build (ADR 0125)", () => {
+    expect(config).toContain('import { originOf } from "./src/demo/origin.ts";');
+    expect(config).toContain('import { requireOrigin } from "./src/tooling/demoOrigin.ts";');
+    expect(config).toMatch(/plugins:\s*\[[^\]]*requireOrigin\(originOf\)/);
+  });
+
+  it("follows the one rule the client follows", () => {
+    expect(clientSource).not.toBe("");
+    expect(clientSource).toContain('import { originOf } from "./origin";');
+    expect(clientSource).not.toMatch(/function originOf/);
+  });
+});
