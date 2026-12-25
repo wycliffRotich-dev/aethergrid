@@ -89,3 +89,23 @@ demo-j-NbTYiE.js, which holds the plain sentence and "after the run"
 once each, sent the Content-Security-Policy header, and served the
 recorded run b0e4df10 with its 10 events unchanged. Wrangler was then
 logged out, so no Cloudflare token stays on the laptop.
+
+2026-12-25. A correction to the entry above. Deployment 5397a99f was
+served, but in a browser the page said only "The record could not be
+read." The checks of that entry read the bundle as text and fetched the
+record with curl, and neither ran the page. The bundle had been built
+without AETHERGRID_DEMO_API_ORIGIN, so it held no origin. Production
+was rolled back to 5930cb9c the same morning. ADR 0125 records the
+cause and makes a build without the origin fail.
+
+2026-12-25. The change is live and seen in a browser. Main at 84e6450
+(#662) was built with the origin, and its bundle, demo-CVzztfEK.js,
+holds it once. Before the upload, headless Chromium loaded that build
+with its read of /public/run answered by the built file, and found 11
+rows in the event list, one of them the refusal, the plain sentence,
+and no "could not be read". The same check on 5397a99f failed. The
+build was published as deployment ec8a0165: Production, branch main,
+source 84e6450. The same check then passed on demo.aethergrid.co.ke
+with nothing intercepted and no console or page errors. The live page
+sends its Content-Security-Policy and serves the recorded run b0e4df10
+with its 10 events. Wrangler was logged out afterwards.
