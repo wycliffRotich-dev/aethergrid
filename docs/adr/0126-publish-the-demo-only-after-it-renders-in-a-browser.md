@@ -103,3 +103,15 @@ upload made deployment 9b695528 and sent no new file, because the six
 files of the build were already on the host from deployment ec8a0165:
 the page did not change. The check on demo.aethergrid.co.ke, with
 nothing intercepted, passed. Wrangler logged out.
+
+2026-12-25. The *.sh rule of .gitignore, which came in with an
+unrelated change in #254, hid scripts/publish_demo.sh when it was
+written: git status did not list it, and it was added with git add -f.
+.gitignore keeps the rule and now makes one exception, !scripts/*.sh,
+so a new script under scripts/ is seen like any other file. Before the
+change the rule hid no file on the machine outside
+frontend/node_modules, so the exception shows nothing that was hidden.
+test_scripts_are_not_ignored.py failed both of its first two tests on
+main and passes with the exception. Its third test keeps other shell
+files ignored. Removing the exception failed the first two again;
+removing the rule instead failed only the third. Restored, all pass.

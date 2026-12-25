@@ -19,6 +19,8 @@ neuromesh.egg-info/
 test-results/
 frontend/test-results/
 *.sh
+# The scripts of the repository are tracked (ADR 0126).
+!scripts/*.sh
 frontend/.env
 .env
 secrets/
