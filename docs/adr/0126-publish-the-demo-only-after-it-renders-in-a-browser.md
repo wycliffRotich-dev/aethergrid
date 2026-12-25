@@ -93,3 +93,13 @@ Chromium. Built instead with http://127.0.0.1:9, an origin the build
 accepts but that serves nothing, the check failed on the event list,
 which is the gap that ADR 0125 leaves open. Rebuilt with the real
 origin, it passed again.
+
+2026-12-25. Merged as d231efa (#664), whose CI ran the check on the
+demo it built. The demo was then published for the first time through
+scripts/publish_demo.sh, from main at d231efa, and every step passed
+in order. The tree was clean at origin/main. The build with the origin
+made the bundle demo-CVzztfEK.js. The check on the build passed. The
+upload made deployment 9b695528 and sent no new file, because the six
+files of the build were already on the host from deployment ec8a0165:
+the page did not change. The check on demo.aethergrid.co.ke, with
+nothing intercepted, passed. Wrangler logged out.
