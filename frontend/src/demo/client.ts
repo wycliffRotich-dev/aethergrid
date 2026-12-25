@@ -5,6 +5,7 @@
 // carries response text or an error message. The body is read up to
 // MAX_BODY_BYTES and no further.
 
+import { originOf } from "./origin";
 import { runSnapshotSchema, type RunSnapshot } from "./schemas";
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
@@ -24,25 +25,6 @@ export type LoadResult = { ok: true; snapshot: RunSnapshot; fetchedAt: string } 
 
 const TIME_LIMIT_MS = 10_000;
 export const MAX_BODY_BYTES = 1_048_576;
-const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost"]);
-
-// The base must be an origin and nothing more: https, or http only on this
-// machine, with no credentials, path, query or fragment.
-function originOf(baseUrl: string): string | null {
-  if (baseUrl.includes("?") || baseUrl.includes("#")) return null;
-  let url: URL;
-  try {
-    url = new URL(baseUrl);
-  } catch {
-    return null;
-  }
-  const secure = url.protocol === "https:";
-  const local = url.protocol === "http:" && LOCAL_HOSTS.has(url.hostname);
-  if (!secure && !local) return null;
-  if (url.username !== "" || url.password !== "") return null;
-  if (url.pathname !== "/") return null;
-  return url.origin;
-}
 
 type BodyRead = { ok: true; text: string } | { ok: false; reason: "network" | "shape" };
 

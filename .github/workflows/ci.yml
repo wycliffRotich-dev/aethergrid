@@ -136,6 +136,10 @@ jobs:
       - name: Build
         run: npm run build
       - name: Build the demo
+        env:
+          # The origin the page is served from (ADR 0119, decision 3). The
+          # build refuses to make the page without it (ADR 0125).
+          AETHERGRID_DEMO_API_ORIGIN: https://demo.aethergrid.co.ke
         run: npm run build:demo
 
   changes:
