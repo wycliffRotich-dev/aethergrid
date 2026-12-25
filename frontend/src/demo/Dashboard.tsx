@@ -80,7 +80,7 @@ export function Dashboard({ snapshot }: { snapshot: RunSnapshot }) {
         <Panel title={COPY.cluster}>
           <Rows rows={view.cluster.map(({ node, worker }) => [
             `${COPY.node} ${node.name}`,
-            `${node.capacity_cpu_cores} cores, ${node.capacity_memory_mib} MiB, worker ${worker?.status ?? "none"}`,
+            `${node.capacity_cpu_cores} cores, ${node.capacity_memory_mib} MiB, worker ${worker?.status ?? "none"}${worker && view.readAfterRun ? ` ${COPY.afterRun}` : ""}`,
           ])} />
           <p className="my-2 border-b border-blue-500/30 pb-2 text-xs text-slate-400">{`${COPY.readAt} ${formatUtc(read_at)}`}</p>
           <Rows rows={[
@@ -91,12 +91,12 @@ export function Dashboard({ snapshot }: { snapshot: RunSnapshot }) {
             [COPY.ranOn, job.started_at && job.completed_at ? `${view.ranOn} \u2022 ${clock(job.started_at)} to ${clock(job.completed_at)}` : view.ranOn],
           ]} />
         </Panel>
-        <Panel title={`${COPY.events} \u2022 ${COPY.allWord} ${view.rows.length}`}>
+        <Panel title={`${COPY.events} \u2022 ${view.eventCount} ${COPY.eventsWord}, ${view.refusalCount} ${view.refusalCount === 1 ? COPY.refusalWord : COPY.refusalsWord}`}>
           <ul aria-label="events" className="divide-y divide-blue-500/20 text-sm">
-            {view.rows.map((event) => (
-              <li key={event.id} className="flex gap-6 py-0.5">
-                <span className="text-slate-400">{clock(event.occurred_at)}</span>
-                <span>{event.event_type}</span>
+            {view.rows.map((row) => (
+              <li key={row.id} data-kind={row.refusal ? "refusal" : "event"} className={`flex gap-6 py-0.5 ${row.refusal ? "text-red-300" : ""}`}>
+                <span className="text-slate-400">{clock(row.at)}</span>
+                <span>{row.refusal ? `${row.refusal.operation} ${COPY.refusedWord}, ${row.refusal.reason}` : row.event}</span>
               </li>
             ))}
           </ul>
@@ -106,6 +106,7 @@ export function Dashboard({ snapshot }: { snapshot: RunSnapshot }) {
             <p>{COPY.checkedNamed}</p>
             <p>{COPY.checkedNone}</p>
             <p>{COPY.checkedOther}</p>
+            <p>{COPY.checkedOutcome}</p>
             <p className="text-slate-400">{COPY.checkedWhere}</p>
           </div>
         </Panel>
