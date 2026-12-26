@@ -18,8 +18,14 @@ ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / "site"
 SHARED = SITE / "assets" / "home.css"
 PAGES = [
-    "index.html", "platform.html", "why.html", "architecture.html",
-    "how.html", "security.html", "proof.html", "about.html",
+    "index.html",
+    "platform.html",
+    "why.html",
+    "architecture.html",
+    "how.html",
+    "security.html",
+    "proof.html",
+    "about.html",
 ]
 NARROW = "(max-width: 1023px)"
 BUTTON = '<button class="nav-toggle" type="button" popovertarget="site-menu">Menu</button>'
