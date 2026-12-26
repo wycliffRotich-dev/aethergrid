@@ -35,12 +35,12 @@ def expected_nav(current: str) -> str:
     links = [
         f'<a href="{href}"{marker if href == current else ""}>{label}</a>' for label, href in NAV
     ]
-    return '<nav class="site-nav" aria-label="Main">\n' + "\n".join(links) + "\n</nav>"
+    return '<nav class="site-nav" id="site-menu" aria-label="Main" popover>\n' + "\n".join(links) + "\n</nav>"
 
 
 @pytest.mark.parametrize("name", PAGES)
 def test_every_page_offers_the_same_eight_pages_and_marks_only_itself(name: str) -> None:
-    navs = re.findall(r'<nav class="site-nav" aria-label="Main">.*?</nav>', page(name), re.S)
+    navs = re.findall(r'<nav class="site-nav" id="site-menu" aria-label="Main" popover>.*?</nav>', page(name), re.S)
     assert navs == [expected_nav(name)]
 
 

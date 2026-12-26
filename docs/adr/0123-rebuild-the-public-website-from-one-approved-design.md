@@ -428,3 +428,19 @@ failed exactly the spacing check; restoring it passed all 214. In
 headless Chrome all 56 nav clicks, from every page to every other page
 including home, opened at the top with no scrolling, with the logo and
 the nav at the same position and the right link marked current.
+
+2026-12-26. Below 1024px the main navigation opens from a Menu
+button. Measured in Chrome before the change: from 1024px up the eight
+links sat on one line beside the logo in an 88px header; below it the
+nav dropped under the logo, wrapped to two lines and at 360px to three,
+and the header grew to 172px. The same nav now carries the popover
+attribute and the button opens it, so the browser opens and closes it,
+Escape and a tap outside included, and no script was added. Browsers
+give every popover fixed, centred defaults even while closed, so they
+are reset for the wide layout. Checked in headless Chromium: the header
+stays 88px with the links on one line at 1280px and 1024px; it is
+76px at 390px and 76px at 360px, where it was 140px and
+172px; the button opens all eight links, each at least 44px tall, and
+Escape and a tap outside close them. Removing the rule that keeps the
+nav closed failed the test for it and the browser check. Restored, both
+pass.

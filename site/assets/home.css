@@ -1105,3 +1105,98 @@ html {
     navigation: none;
   }
 }
+
+/* Main navigation below 1024px (ADR 0123). Measured in Chrome on 2026-12-26:
+   from 1024px up the eight links fit on one line beside the logo; below it
+   they dropped under it and wrapped to two, then three lines. There the same
+   nav opens from the Menu button as a popover, which the browser opens and
+   closes by itself. Browsers give every [popover] element fixed, centred
+   defaults even while closed, so they are reset here first. */
+.site-nav[popover] {
+  position: static;
+  inset: auto;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  color: inherit;
+  background: none;
+}
+
+.nav-toggle {
+  display: none;
+}
+
+@keyframes nav-menu-in {
+  from {
+    opacity: 0;
+    translate: 0 -6px;
+  }
+}
+
+@media (max-width: 1023px) {
+  .nav-toggle {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 18px;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    border-radius: 999px;
+    background: transparent;
+    color: #dde3ea;
+    font: inherit;
+    font-size: 0.9375rem;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .nav-toggle:hover,
+  .nav-toggle:focus-visible {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .site-nav:not(:popover-open) {
+    display: none;
+  }
+
+  .site-nav:popover-open {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    position: fixed;
+    inset: 84px 16px auto auto;
+    width: min(280px, calc(100vw - 32px));
+    margin: 0;
+    padding: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 16px;
+    background: #0b1220;
+    box-shadow: 0 24px 48px rgba(0, 0, 0, 0.5);
+  }
+
+  .site-nav:popover-open a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 10px;
+  }
+
+  .site-nav:popover-open a:hover,
+  .site-nav:popover-open a:focus-visible {
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  .site-nav::backdrop {
+    background: rgba(3, 7, 18, 0.55);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .site-nav:popover-open {
+      animation: nav-menu-in 160ms ease-out;
+    }
+  }
+}
