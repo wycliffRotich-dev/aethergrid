@@ -183,3 +183,20 @@ as static files ([ADR
 recorded response of GET /public/run, with no application server or
 database published. Verified on the live site: the response equals
 realRunSnapshot.ts and the Content-Security-Policy is in place.
+
+2026-12-28. The demo page fits a phone and its timeline can be read.
+Measured on the published page at 360, 390 and 430px: the page was
+698px wide, because the timeline drawing had a 640px minimum width and
+a grid card cannot shrink below its content. Its text was 13 units in
+a drawing 2000 units wide, so 4.16px tall on a phone and 7.79px at
+1280px. The drawing is now 1000 units wide and never shown narrower
+than 1000px, so its text is never drawn below its own size; on a
+narrow screen it scrolls inside its card, and the card carries min-w-0
+so it shrinks to the screen. Positions still come from the same pure
+function (decision 8); only LEFT, SPAN and SVG_WIDTH changed.
+frontend/e2e-demo/demo-fits-phones.spec.ts was written first and failed
+4 of its 6 checks against main. With the change all 7 browser checks
+pass, including that no timeline label overlaps another or leaves the
+drawing, and the 153 demo unit tests pass. Removing min-w-0 alone made
+the page 1058px wide and failed exactly the two width checks; restored,
+all pass.
