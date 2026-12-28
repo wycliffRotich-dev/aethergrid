@@ -67,16 +67,45 @@ class SchedulerLoopService:
                 if node is None:
                     break
 
-                node.allocate(
+                allocated = self._node_repository.allocate(
+                    node.id,
+                    node.tenant_id,
                     job.resources,
                 )
 
-                job.assign_to(
+                if not allocated:
+                    # The node's available capacity changed after the
+                    # snapshot above was read (another writer allocated),
+                    # so it cannot host this job now. Drop it for the
+                    # rest of this tick and let the Scheduler choose
+                    # again from the nodes that are left, as for a node
+                    # with no idle worker below (ADR 0105, ADR 0127).
+                    # Each pass removes one node, so the loop ends.
+                    nodes = [
+                        candidate
+                        for candidate in nodes
+                        if candidate.id != node.id
+                    ]
+                    continue
+
+                # Refresh this node in the snapshot so later jobs in this
+                # tick see its remaining capacity. Postgres and SQLite
+                # rebuild nodes on every read, so the snapshot is stale
+                # here, and a later job would otherwise be matched to a
+                # node this one just filled (ADR 0105).
+                refreshed = self._node_repository.get_by_id(
                     node.id,
+                    node.tenant_id,
                 )
 
-                self._node_repository.save(
-                    node,
+                if refreshed is not None:
+                    for index, candidate in enumerate(nodes):
+                        if candidate.id == node.id:
+                            nodes[index] = refreshed
+                            break
+
+                job.assign_to(
+                    node.id,
                 )
 
                 self._job_repository.save(
@@ -110,11 +139,10 @@ class SchedulerLoopService:
                     # capacity back so the job is retried on the
                     # very next tick instead of being stranded.
                     job.unschedule()
-                    node.release(
+                    self._node_repository.release(
+                        node.id,
+                        node.tenant_id,
                         job.resources,
-                    )
-                    self._node_repository.save(
-                        node,
                     )
                     self._job_repository.save(
                         job,
