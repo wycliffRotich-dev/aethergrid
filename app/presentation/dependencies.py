@@ -934,6 +934,9 @@ def get_start_job_service() -> StartJobService:
     return StartJobService(
         worker_repository=_worker_repository,
         job_repository=_job_repository,
+        lease_repository=_lease_repository,
+        node_repository=_node_repository,
+        record_job_events_service=_record_job_events_service,
     )
 
 

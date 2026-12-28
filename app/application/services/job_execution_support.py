@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+from uuid import UUID
 
 from app.domain.entities.job import Job
 from app.domain.entities.node import Node
@@ -15,28 +16,98 @@ from app.domain.repositories.lease_repository import (
 from app.domain.repositories.node_repository import (
     NodeRepository,
 )
+from app.domain.repositories.worker_repository import (
+    WorkerRepository,
+)
 from app.domain.value_objects.node_id import NodeId
 
 
-def persist_job_started(
-    job_repository: JobRepository,
+def start_held_job(
     worker: Worker,
-) -> None:
+    job_repository: JobRepository,
+) -> Job | None:
     """
-    Persist the job a worker just started, immediately.
+    Start the job a worker holds, writing RUNNING only over the SCHEDULED
+    job the worker read (ADR 0130).
 
-    worker.start() mutates worker.running_job to RUNNING in
-    memory, but WorkerRepository.save() only ever writes the
-    workers table, never the job itself. Any caller that
-    transitions a worker to RUNNING must call this right
-    after, or the jobs table row stays SCHEDULED for the
-    job's entire real execution (ADR 0033). This has already
-    been independently rediscovered once; the goal of naming
-    it here is that the next code path that starts a worker
-    does not have to rediscover it a third time.
+    The jobs row must say RUNNING for the whole real execution, or a
+    concurrent cancel reads a stale SCHEDULED row (ADR 0033). Every path
+    that starts a job goes through here, so none of them writes RUNNING
+    over a job cancelled since it was read.
+
+    Worker.start would change the job in place, and in the in-memory
+    repository that object is the stored job, so the change would show
+    before any write. The start is applied to a copy and stored with
+    save_if_unchanged. On success the worker is handed the job as stored
+    and that job is returned. When the job the worker holds can no longer
+    start, or the write is refused, nothing is written, the worker is
+    unchanged, and None is returned.
     """
-    if worker.running_job is not None:
-        job_repository.save(worker.running_job)
+    job = worker.running_job
+
+    if job is None:
+        raise ValueError(
+            "No assigned job."
+        )
+
+    expected = copy.deepcopy(job)
+    candidate = copy.deepcopy(job)
+
+    try:
+        candidate.start()
+    except InvalidJobTransition:
+        return None
+
+    if not job_repository.save_if_unchanged(candidate, expected):
+        return None
+
+    stored = job_repository.get_by_id(job.id, job.tenant_id)
+    worker.running_job = stored if stored is not None else candidate
+
+    return worker.running_job
+
+
+def give_up_cancelled_assignment(
+    worker: Worker,
+    job: Job,
+    lease_id: UUID,
+    *,
+    lease_repository: LeaseRepository,
+    worker_repository: WorkerRepository,
+    job_repository: JobRepository,
+    node_repository: NodeRepository,
+) -> bool:
+    """
+    Give up a worker's assignment to a job that was cancelled before it
+    started (ADR 0130), in this order:
+
+    1. The worker's own lease is deleted by id. That delete is the claim
+       on the cleanup. When it removes nothing, recovery took the lease
+       first and owns the cleanup, so nothing else is done here
+       (ADR 0034).
+    2. The worker goes IDLE with no job. The lease is already gone, so a
+       new assignment to this worker cannot collide with it.
+    3. The node capacity goes back through the capacity token, once.
+
+    job must be CANCELLED. Returns True when this call gave up the
+    assignment.
+    """
+    if not lease_repository.delete_by_id(lease_id, worker.tenant_id):
+        return False
+
+    worker.recover()
+    worker_repository.save(
+        worker,
+    )
+
+    release_held_capacity(
+        job,
+        worker.node.id,
+        job_repository=job_repository,
+        node_repository=node_repository,
+    )
+
+    return True
 
 
 def release_held_capacity(
@@ -100,7 +171,7 @@ def reclaim_job(
     (RecoverExpiredLeaseService, RecoverOfflineNodeService,
     CreateWorkerService) and shipped with a real bug in each
     of those three. The goal of naming it here, the same
-    reasoning as persist_job_started above, is that the next
+    reasoning as start_held_job above, is that the next
     recovery path this codebase grows does not get a chance to
     rediscover it a fourth time.
 
