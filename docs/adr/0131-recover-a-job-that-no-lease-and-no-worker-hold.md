@@ -2,8 +2,7 @@
 
 ## Status
 
-Proposed. Accepted when slice 2 lands and SCHEDULED orphans are
-recovered too.
+Accepted. Slice 2 landed, and SCHEDULED orphans are recovered too.
 
 Related: ADR 0011, ADR 0031, ADR 0064, ADR 0075, ADR 0092 and ADR 0130.
 
@@ -31,8 +30,8 @@ no worker holding its capacity.
 
 1. RecoverOrphanedJobService is the fourth reconciliation step and runs
    last, so expired-lease and offline-node recovery keep precedence.
-2. A job is an orphan when it is RUNNING or CANCELLING, no lease exists
-   for it, and no worker's running job is it.
+2. A job is an orphan when it is SCHEDULED, RUNNING or CANCELLING, no
+   lease exists for it, and no worker's running job is it.
 3. The sweep reclaims an orphan only once it has seen it orphaned,
    unchanged, on two passes at least the grace period apart. The first
    pass records a snapshot. A job whose lifecycle changed since starts its
@@ -53,16 +52,25 @@ no worker holding its capacity.
    job and every worker across tenants, so it is added to the
    across-tenants callers with its reason (ADR 0064 point 4, ADR 0075
    decision 10), pinned to its two calls.
+8. A SCHEDULED orphan, left by a scheduler that stopped between its
+   schedule write and the worker assignment, never ran. It is unscheduled
+   through unschedule_job, the helper the scheduler now uses too when no
+   idle worker takes a job: a fenced write back to QUEUED with the node
+   cleared and no retry used, and the capacity returned when the write
+   lands. If a cancel lands first, the job stays CANCELLED and its
+   capacity goes back once through the capacity token. A healthy job is
+   SCHEDULED with no lease and no worker only inside one scheduler tick,
+   between the schedule write and the lease, which two passes a grace
+   period apart never catch.
 
 ## Slices
 
 1. RUNNING and CANCELLING orphans, left by an outcome that stopped
    between the lease release and the job write. Done.
 2. SCHEDULED orphans, left by a scheduler that stopped between its
-   schedule write and the worker assignment. Such a job never ran, and a
-   job's default is no retries, so a reclaim would fail a job that was
-   never given a chance. It is unscheduled instead: back to QUEUED, its
-   node cleared and its capacity returned, with a fenced write.
+   schedule write and the worker assignment (Decision 8). Such a job never
+   ran, and a job's default is no retries, so a reclaim would fail it; it
+   is unscheduled instead. Done.
 
 ## Consequences
 
@@ -71,6 +79,9 @@ no worker holding its capacity.
 - The sweep reads every active job and every worker once per pass, and
   every orphan's lease once. That is one more fleet-wide read per
   reconciliation pass.
+- A job stranded by an interrupted scheduler tick goes back to the queue
+  with no retry used. The scheduler and the sweep unschedule a job through
+  one helper, so the two cannot drift apart.
 
 ## Not Claimed
 
@@ -104,6 +115,7 @@ no worker holding its capacity.
 pytest -q tests/application/reconciliation/test_recover_orphaned_job_service.py \
   tests/presentation/test_orphan_sweep_wiring.py \
   tests/application/reconciliation/test_reconciliation_loop.py \
+  tests/application/test_scheduler_loop_cancel_race.py \
   tests/application/test_across_tenants_callers.py
 ```
 
@@ -132,3 +144,25 @@ jobs and workers across tenants and was not yet listed. It is listed now,
 with its reason, pinned to its two calls. tests/architecture,
 tests/domain, tests/application, tests/presentation and tests/scripts give
 2618 passed with the Postgres test database. ruff and mypy are clean.
+
+2026-12-28. Slice 2, SCHEDULED orphans. Two tests, each on the in-memory
+backend and on Postgres, put a SCHEDULED job on its node with no lease and
+no worker, the state a scheduler tick leaves when it stops between its
+schedule write and the worker assignment. Run against an untouched
+worktree of main they give 4 failed, each an assertion: main's sweep
+ignores SCHEDULED jobs, so the stranded job stays SCHEDULED, and the
+cancel's race point is never reached. The scheduler's own unschedule moved
+into unschedule_job, which the sweep now shares; the scheduler's race
+tests pass unchanged, which shows its behavior did not move. With the fix
+the sweep tests, the scheduler's race tests and the reconciliation tests
+give 76 passed. Five breaks by hand each fail exactly the expected tests.
+A sweep that ignores SCHEDULED jobs fails both new tests on both backends.
+Reclaiming instead of unscheduling fails the no-retry test on both
+backends, since a job with no retries left would end FAILED. A helper that
+never returns a cancelled job's capacity fails the cancel test on both
+backends. A helper that does not return the capacity after a landed
+unschedule, and a sweep that records no JobUnscheduled event, each fail
+the no-retry test on both backends. tests/architecture, tests/domain,
+tests/application, tests/presentation and tests/scripts give 2622 passed
+with the Postgres test database. ruff, run with no cache, and mypy are
+clean.
