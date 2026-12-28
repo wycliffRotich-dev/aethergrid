@@ -210,6 +210,9 @@ def test_the_outcome_event_is_written_after_the_outcome_is_saved(
     write that can fail must not sit in front of them, or a failed
     write would leave a released lease and a job that is still
     RUNNING.
+
+    The outcome's job write is fenced (ADR 0130), so both kinds of job
+    write are recorded.
     """
     log: list[str] = []
 
@@ -222,8 +225,22 @@ def test_the_outcome_event_is_written_after_the_outcome_is_saved(
 
         monkeypatch.setattr(repository_class, "save", save)
 
+    def record_fenced_saves(repository_class, name: str) -> None:
+        original = repository_class.save_if_unchanged
+
+        def save_if_unchanged(self, entity, expected):
+            log.append(name)
+            return original(self, entity, expected)
+
+        monkeypatch.setattr(
+            repository_class,
+            "save_if_unchanged",
+            save_if_unchanged,
+        )
+
     record_saves(InMemoryWorkerRepository, "worker")
     record_saves(InMemoryJobRepository, "job")
+    record_fenced_saves(InMemoryJobRepository, "job")
     record_saves(InMemoryEventRepository, "event")
 
     loop, worker, job, workers, events = _scene(

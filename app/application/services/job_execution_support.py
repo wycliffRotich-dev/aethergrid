@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+from collections.abc import Callable
 from uuid import UUID
 
 from app.domain.entities.job import Job
@@ -349,3 +350,63 @@ def _adopt(
 
     for slot in Job.__slots__:
         setattr(target, slot, copy.deepcopy(getattr(source, slot)))
+
+
+def store_outcome(
+    held: Job,
+    outcome: Callable[[Job], None],
+    *,
+    job_repository: JobRepository,
+) -> Job | None:
+    """
+    Write a job's outcome over the job as stored, only while it is still
+    the assignment that ran (ADR 0130).
+
+    held is the job the worker ran, and outcome applies the finish to a
+    job: complete, fail or confirm_cancelled. The job is read fresh, so a
+    worker's own copy, which may carry a cancel request it stamped itself,
+    never decides what is written.
+
+    - The job must still have the retry count it ran with. Every new
+      assignment after a running job comes through a reclaim or a retry,
+      and both move the retry count, so a later assignment is never
+      finished by this outcome.
+    - The outcome is applied to a copy and written with save_if_unchanged.
+      An outcome the job as stored cannot take, such as finishing a job
+      recovery already failed, is not written: nothing overwrites a
+      terminal job.
+    - When the write is refused, the job is read again. ADR 0029 lets a
+      finished job overwrite CANCELLING, so if the job moved from RUNNING
+      to CANCELLING, the outcome is written once more over the CANCELLING
+      job, which keeps the cancel request. Any other change ends it. Only
+      that one move earns a second write, so there are at most two.
+
+    Returns the job as written, or None when the outcome was not stored.
+    The caller credits the node only when it gets a job back, so the
+    outcome and recovery never both credit it.
+    """
+    previous: Job | None = None
+
+    while True:
+        current = job_repository.get_by_id(held.id, held.tenant_id)
+
+        if current is None or current.retry_count != held.retry_count:
+            return None
+
+        if previous is not None and not (
+            previous.is_running() and current.is_cancelling()
+        ):
+            return None
+
+        seen = copy.deepcopy(current)
+        finished = copy.deepcopy(current)
+
+        try:
+            outcome(finished)
+        except InvalidJobTransition:
+            return None
+
+        if job_repository.save_if_unchanged(finished, seen):
+            return finished
+
+        previous = seen
