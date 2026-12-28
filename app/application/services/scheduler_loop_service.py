@@ -8,6 +8,7 @@ from app.application.services.assign_worker_service import (
 )
 from app.application.services.job_execution_support import (
     release_held_capacity,
+    unschedule_job,
 )
 from app.application.services.record_job_events_service import (
     RecordJobEventsService,
@@ -193,35 +194,21 @@ class SchedulerLoopService:
                     # scheduling decision and give the node's
                     # capacity back so the job is retried on the
                     # very next tick instead of being stranded.
-                    unscheduled = self._write(job, Job.unschedule)
+                    # The shared unschedule returns the capacity when its
+                    # write lands, and returns a cancelled job's capacity
+                    # through its node when a cancel landed first, the same
+                    # way the orphan sweep does (ADR 0130, ADR 0131).
+                    unscheduled = unschedule_job(
+                        job,
+                        node.id,
+                        job_repository=self._job_repository,
+                        node_repository=self._node_repository,
+                    )
 
                     if unscheduled is None:
-                        # The job was changed after it was scheduled,
-                        # for example cancelled. It stays as stored, and
-                        # a cancelled job's capacity goes back through
-                        # its node, which only one writer can clear
-                        # (ADR 0130).
-                        changed = self._job_repository.get_by_id(
-                            job.id,
-                            job.tenant_id,
-                        )
-
-                        if changed is not None and changed.is_cancelled():
-                            release_held_capacity(
-                                changed,
-                                node.id,
-                                job_repository=self._job_repository,
-                                node_repository=self._node_repository,
-                            )
+                        # The job was changed after it was scheduled, for
+                        # example cancelled. It stays as stored.
                         break
-
-                    # The unschedule write cleared the job's node, so this
-                    # tick owns the capacity and returns it.
-                    self._node_repository.release(
-                        node.id,
-                        node.tenant_id,
-                        job.resources,
-                    )
 
                     job = unscheduled
 

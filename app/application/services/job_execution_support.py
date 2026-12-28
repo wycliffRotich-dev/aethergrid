@@ -162,6 +162,56 @@ def release_held_capacity(
     return True
 
 
+def unschedule_job(
+    job: Job,
+    node_id: NodeId,
+    *,
+    job_repository: JobRepository,
+    node_repository: NodeRepository,
+) -> Job | None:
+    """
+    Return a SCHEDULED job that no worker took to the queue, and give its
+    node's capacity back (ADR 0130, ADR 0131).
+
+    The scheduler calls this when no idle worker took the job, and the
+    orphan sweep calls it for a SCHEDULED job that no lease and no worker
+    hold, so both leave a job the same way. The job never ran, so no retry
+    is used.
+
+    The unschedule is applied to a copy of job, the state the caller read,
+    and written with save_if_unchanged. When it lands, the write cleared the
+    job's node, so the caller owns the capacity and it is released here.
+    When it is refused, the job was changed first. A CANCELLED job returns
+    its capacity through the capacity token, once. Anything else is left as
+    stored.
+
+    Returns the job as written, or None when the unschedule did not land.
+    """
+    expected = copy.deepcopy(job)
+    candidate: Job | None = copy.deepcopy(job)
+
+    try:
+        candidate.unschedule()  # type: ignore[union-attr]
+    except InvalidJobTransition:
+        candidate = None
+
+    if candidate is not None and job_repository.save_if_unchanged(candidate, expected):
+        node_repository.release(node_id, job.tenant_id, job.resources)
+        return candidate
+
+    changed = job_repository.get_by_id(job.id, job.tenant_id)
+
+    if changed is not None and changed.is_cancelled():
+        release_held_capacity(
+            changed,
+            node_id,
+            job_repository=job_repository,
+            node_repository=node_repository,
+        )
+
+    return None
+
+
 # Within one assignment a job's status only moves forward, in this order.
 # Recovery finishes a reclaim only while the job keeps moving along it.
 _ASSIGNMENT_ORDER = {

@@ -76,7 +76,7 @@ class _World:
     pass
 
 
-def _world(backend, request, *, cancelling=False, held=False):
+def _world(backend, request, *, cancelling=False, held=False, scheduled=False, max_retries=1):
     """
     One node holding the job and another allocation, one worker, and the
     job RUNNING (or CANCELLING) on the node with no lease: the state an
@@ -128,13 +128,13 @@ def _world(backend, request, *, cancelling=False, held=False):
     nodes.save(node)
     worker = make_worker(node=node)
     worker.ready()
-    job = make_job(resources=JOB, max_retries=1)
+    job = make_job(resources=JOB, max_retries=max_retries)
     job.queue()
     job.assign_to(node.id)
     if held:
         worker.accept(job)
         worker.start()
-    else:
+    elif not scheduled:
         job.start()
     if cancelling:
         job.request_cancellation()
@@ -370,5 +370,55 @@ def test_an_outcome_that_lands_during_the_reclaim_wins(
 
     assert w.jobs.before_write is None, "the race point was never reached"
     assert _stored(w).status == JobStatus.COMPLETED
+    assert _available(w) == ONE_CREDIT
+    assert _events(w) == []
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_a_stranded_scheduled_job_is_unscheduled_with_no_retry_used(
+    backend: str,
+    request: pytest.FixtureRequest,
+) -> None:
+    """
+    ADR 0131 slice 2: a SCHEDULED job that no lease and no worker hold
+    never ran. A pass a grace period after the first sighting returns it to
+    the queue with no retry used, even with no retries left, clears its
+    node, returns its capacity once and records JobUnscheduled.
+    """
+    w = _world(backend, request, scheduled=True, max_retries=0)
+
+    _pass_at(w, 0)
+    _assert_untouched(w, JobStatus.SCHEDULED)
+
+    _pass_at(w, 30)
+    stored = _stored(w)
+    assert stored.status == JobStatus.QUEUED
+    assert stored.retry_count == 0
+    assert stored.assigned_node_id is None
+    assert _available(w) == ONE_CREDIT
+    assert _events(w) == ["JobUnscheduled"]
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_a_cancel_during_the_unschedule_returns_the_capacity_once(
+    backend: str,
+    request: pytest.FixtureRequest,
+) -> None:
+    """
+    ADR 0131 slice 2 and ADR 0130: a cancel lands just before the sweep's
+    unschedule write. The unschedule is refused, the job stays CANCELLED,
+    its capacity goes back once through the capacity token, and the sweep
+    records nothing.
+    """
+    w = _world(backend, request, scheduled=True)
+
+    _pass_at(w, 0)
+    w.jobs.before_write = lambda: CancelJobService(w.jobs).execute(w.job.id, T)
+    _pass_at(w, 30)
+
+    assert w.jobs.before_write is None, "the race point was never reached"
+    stored = _stored(w)
+    assert stored.status == JobStatus.CANCELLED
+    assert stored.assigned_node_id is None
     assert _available(w) == ONE_CREDIT
     assert _events(w) == []

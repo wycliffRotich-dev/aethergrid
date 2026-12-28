@@ -6,7 +6,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from app.application.services.job_execution_support import reclaim_job
+from app.application.services.job_execution_support import (
+    reclaim_job,
+    unschedule_job,
+)
 from app.application.services.record_job_events_service import (
     RecordJobEventsService,
 )
@@ -20,9 +23,9 @@ from app.domain.repositories.worker_repository import WorkerRepository
 
 logger = logging.getLogger(__name__)
 
-# A job in these states belongs to a running assignment, which always has
-# a lease or a worker holding the job.
-_ASSIGNED = frozenset({JobStatus.RUNNING, JobStatus.CANCELLING})
+# A job in these states is held by an assignment, which always has a lease
+# or a worker holding the job once the scheduler's tick has handed it over.
+_ASSIGNED = frozenset({JobStatus.SCHEDULED, JobStatus.RUNNING, JobStatus.CANCELLING})
 
 # A healthy assignment is never without both a lease and a worker for
 # longer than a moment, so a lease duration without either is decisive.
@@ -78,7 +81,10 @@ class RecoverOrphanedJobService:
 
     A CANCELLING orphan ends CANCELLED with no retry used (ADR 0031). A
     RUNNING orphan uses a retry, or fails once its retries are used up,
-    as a dead worker's job does.
+    as a dead worker's job does. A SCHEDULED orphan, left by a scheduler
+    that stopped between its schedule write and the worker assignment,
+    never ran: it is unscheduled the way the scheduler unschedules a job
+    no worker took, with no retry used (ADR 0131 slice 2).
     """
 
     def __init__(
@@ -148,6 +154,10 @@ class RecoverOrphanedJobService:
     ) -> None:
         target = copy.deepcopy(seen)
 
+        if target.is_scheduled():
+            self._unschedule(target)
+            return
+
         node = None
 
         if target.assigned_node_id is not None:
@@ -179,4 +189,34 @@ class RecoverOrphanedJobService:
             self._record_job_events_service.record_for_job(
                 target,
                 event_type="JobCancelled" if target.is_cancelled() else "JobReclaimed",
+            )
+
+    def _unschedule(
+        self,
+        target: Job,
+    ) -> None:
+        if target.assigned_node_id is None:
+            return
+
+        logger.warning(
+            "Job %s has been SCHEDULED with no lease and no worker for at "
+            "least %s. Unscheduling it (ADR 0131).",
+            target.id,
+            self._grace,
+        )
+
+        unscheduled = unschedule_job(
+            target,
+            target.assigned_node_id,
+            job_repository=self._job_repository,
+            node_repository=self._node_repository,
+        )
+
+        if unscheduled is None:
+            return
+
+        if self._record_job_events_service is not None:
+            self._record_job_events_service.record_for_job(
+                unscheduled,
+                event_type="JobUnscheduled",
             )
