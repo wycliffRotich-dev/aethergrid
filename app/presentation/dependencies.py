@@ -13,6 +13,9 @@ from app.application.reconciliation.recover_expired_lease_service import (
 from app.application.reconciliation.recover_offline_node_service import (
     RecoverOfflineNodeService,
 )
+from app.application.reconciliation.recover_orphaned_job_service import (
+    RecoverOrphanedJobService,
+)
 from app.application.scheduler_leadership import (
     SchedulerLeadership,
 )
@@ -567,10 +570,18 @@ _recover_offline_node_service = RecoverOfflineNodeService(
     record_job_events_service=_record_job_events_service,
     record_lease_reclaim_service=_record_lease_reclaim_service,
 )
+_recover_orphaned_job_service = RecoverOrphanedJobService(
+    job_repository=_job_repository,
+    worker_repository=_worker_repository,
+    lease_repository=_lease_repository,
+    node_repository=_node_repository,
+    record_job_events_service=_record_job_events_service,
+)
 _reconciliation_loop = ReconciliationLoop(
     mark_dead_workers_service=_mark_dead_workers_service,
     recover_expired_lease_service=_recover_expired_lease_service,
     recover_offline_node_service=_recover_offline_node_service,
+    recover_orphaned_job_service=_recover_orphaned_job_service,
 )
 
 

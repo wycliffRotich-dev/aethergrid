@@ -31,6 +31,12 @@ EXPECTED_CALLS = {
     "application/reconciliation/recover_expired_lease_service.py": {
         "list_across_tenants": 1,
     },
+    # The orphan sweep visits every job and every worker to find a job
+    # that no lease and no worker hold. It has no caller tenant, and each
+    # reclaim then works in the job's own tenant (ADR 0131).
+    "application/reconciliation/recover_orphaned_job_service.py": {
+        "list_across_tenants": 2,
+    },
     # Fleet-wide sweeps with no caller tenant: the cluster tick and
     # the dead-worker sweep visit every worker (ADR 0075 decision 10).
     "application/services/cluster_tick_service.py": {
