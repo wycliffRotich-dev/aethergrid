@@ -120,3 +120,7 @@ keeps it private and matches the user the image already defines.
 **Run e2e on every pull request.** Rejected: the job's own comment
 records why it does not, and the path filter keeps that cost for the
 changes that can break what the suite checks.
+
+## Progress
+
+2026-12-22. The `.env.example` template that ADR 0058 committed, and the matching `!.env.example` exception in `.dockerignore`, were removed. Compose reads no variables since the password moved to a Docker secret, and the template still described `POSTGRES_PASSWORD` as required.
