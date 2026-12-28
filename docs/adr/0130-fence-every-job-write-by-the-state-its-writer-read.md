@@ -58,6 +58,27 @@ InvalidJobTransition, which ended the whole tick.
    A writer whose write is refused returns nothing. The write comes
    before the release, so a crash between them under-reports free
    capacity, the safe direction (ADR 0092).
+6. The start, slice 2b, in StartJobService and WorkerExecutionLoop:
+   - start_held_job writes RUNNING through a fenced write on a copy of the
+     job the worker holds, then hands the worker the stored job. A job
+     that can no longer start, or a refused write, writes nothing;
+   - a refused start of a CANCELLED job gives up the assignment by
+     give_up_cancelled_assignment, in this order: the worker's own lease
+     deleted by id, which is the claim on the cleanup (ADR 0034); the
+     worker IDLE with no job; the capacity returned through the token. If
+     the delete removes nothing, recovery took the lease and owns the
+     cleanup, so nothing else is done. JobCancelled is recorded only when
+     the assignment was given up;
+   - StartJobService gives up only when the job's lease belongs to the
+     calling worker, and answers JobCancelledBeforeStartError, a
+     WorkerJobMismatchError that answers 409. The agent already treats
+     409 as a stale view and goes back to polling without running the job;
+   - a refused start of a job changed in any other way, for example
+     reclaimed by recovery, changes nothing: StartJobService answers a
+     mismatch and the loop leaves the job;
+   - a start of a job already RUNNING for the calling worker succeeds
+     without a write, so an agent that retries a start whose answer was
+     lost is not refused.
 
 ## Slices
 
@@ -66,14 +87,8 @@ InvalidJobTransition, which ended the whole tick.
    - 2a: the capacity token (Decision 5), used by reclaim_job's
      cancelled branch and by the scheduler for a cancelled job already
      stored on a node. Done.
-   - 2b: persist_job_started, called by StartJobService and
-     WorkerExecutionLoop. A start must not write RUNNING over a job
-     cancelled after the scheduler handed it to a worker, and a refused
-     start gives up the assignment at once: its own lease deleted by id
-     (ADR 0034), worker IDLE, capacity returned through the token. Until
-     it lands, a cancel that arrives after the scheduler's re-read and
-     before the start can be written over by the start. The guard lists
-     that write.
+   - 2b: the fenced start in StartJobService and WorkerExecutionLoop,
+     replacing persist_job_started (Decision 6). Done.
 3. reclaim_job. Recovery must not write a reclaimed state over a job
    changed since recovery read it.
 4. RetryJobService. A second concurrent retry must not write QUEUED over
@@ -92,6 +107,9 @@ InvalidJobTransition, which ended the whole tick.
   release it at the same moment.
 - The scheduler reads each job it schedules once more, one primary key
   read per job.
+- A worker never runs a job cancelled before it started, on any backend,
+  and the assignment is given up at once instead of waiting for its lease
+  to expire. A start reads the job once more after its write.
 
 ## Not Claimed
 
@@ -116,7 +134,11 @@ InvalidJobTransition, which ended the whole tick.
 ## How to Verify
 
 ```bash
-pytest -q tests/application/test_scheduler_loop_cancel_race.py tests/architecture/test_job_writes_are_fenced.py
+pytest -q tests/application/test_scheduler_loop_cancel_race.py \
+  tests/application/test_cancelled_job_capacity_returned_once.py \
+  tests/application/test_start_refuses_a_cancelled_job.py \
+  tests/presentation/test_start_refuses_a_cancelled_job_api.py \
+  tests/architecture/test_job_writes_are_fenced.py
 ```
 
 ## Progress
@@ -160,3 +182,33 @@ that is not CANCELLED fails both domain refusals. tests/architecture,
 tests/domain, tests/application and tests/presentation give 1804 passed
 with the Postgres test database, ADR 0092's capacity tests included.
 ruff and mypy are clean.
+
+2026-12-28. Slice 2b, the start. Each start test runs on the in-memory
+backend and on Postgres, hooks its race point before the read, before the
+write, or where recovery takes the lease, and uses a real cancel. With
+main's code the start tests and the API test give 21 failed. Twelve are
+TypeError: StartJobService takes no lease or node repository. Five show
+the loop starting the subprocess of a job it does not own: a job cancelled
+before the write or while recovery took the lease, on both backends, and a
+job reclaimed behind the loop's back in memory. Three raise
+InvalidJobTransition from CANCELLED to RUNNING: the loop's before-read
+case on both backends and the API, which answers 500. One raises it from
+FAILED to RUNNING, the reclaimed job on Postgres. The service's
+before-read case failed only with the TypeError, and no break targets it;
+the loop's before-read case covers the same refused start and failed for
+the race itself. With the fence the start tests, the API test, the guard
+and the existing start API tests give 27 passed. Six breaks by hand each
+fail exactly the expected tests. A plain save in place of the fenced
+start fails the before-write and lease cases of the service and the loop
+on both backends, and the two reclaimed-job cases in memory only: on
+Postgres the worker's job is read fresh as FAILED and cannot start, while
+in memory the worker still holds its SCHEDULED copy, so the plain save
+writes RUNNING over FAILED. Ignoring whether the lease delete removed
+anything fails the loop's lease case on both backends. Giving up a job
+leased to another worker fails that case on both backends. Treating any
+refused start as cancelled fails the service's and the loop's
+reclaimed-job cases on both backends, one break each. Dropping the
+already-running check fails the retried start on both backends. The guard
+list drops job_execution_support.py from 2 to 1. tests/architecture,
+tests/domain, tests/application, tests/presentation and tests/scripts give
+2559 passed with the Postgres test database. ruff and mypy are clean.

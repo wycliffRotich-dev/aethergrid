@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import logging
 import threading
+from uuid import UUID
 
 from app.application.services.job_execution_service import (
     JobExecutionService,
 )
 from app.application.services.job_execution_support import (
-    persist_job_started,
+    give_up_cancelled_assignment,
+    start_held_job,
 )
 from app.application.services.record_job_events_service import (
     RecordJobEventsService,
@@ -18,7 +20,9 @@ from app.application.services.release_lease_service import (
 from app.application.services.renew_lease_service import (
     RenewLeaseService,
 )
+from app.domain.entities.job import Job
 from app.domain.entities.lease import DEFAULT_LEASE_DURATION
+from app.domain.entities.worker import Worker
 from app.domain.exceptions.lease_not_found_error import LeaseNotFoundError
 from app.domain.exceptions.no_active_lease_error import (
     NoActiveLeaseError,
@@ -159,21 +163,25 @@ class WorkerExecutionLoop:
         # forever, since the crash happens before the job can ever
         # reach a terminal state and clear running_job.
         if not job.is_running():
-            worker.start()
-
-            # WorkerRepository.save() only writes the workers
-            # table, never the job worker.running_job points
-            # to. Without this, the jobs table row stays
-            # SCHEDULED for the job's entire real execution
-            # (ADR 0033) -- verified directly: a concurrent
-            # CancelJobService call against a real, non-shared-
-            # reference-backed repository reads the stale
-            # SCHEDULED row and silently ignores the request
-            # instead of reaching request_cancellation().
-            persist_job_started(
-                self._job_repository,
+            # The start writes RUNNING only over the SCHEDULED job this
+            # loop read, so a cancel that landed first is never written
+            # over (ADR 0130). The jobs row must say RUNNING for the
+            # whole real execution, or a concurrent cancel reads a stale
+            # SCHEDULED row (ADR 0033).
+            started = start_held_job(
                 worker,
+                self._job_repository,
             )
+
+            if started is None:
+                self._give_up_if_cancelled(
+                    worker,
+                    job,
+                    lease_id,
+                )
+                return
+
+            job = started
 
         stop_renewing = threading.Event()
         cancel_event = threading.Event()
@@ -371,4 +379,42 @@ class WorkerExecutionLoop:
             self._record_job_events_service.record_for_job(
                 job,
                 event_type=outcome_event,
+            )
+
+    def _give_up_if_cancelled(
+        self,
+        worker: Worker,
+        job: Job,
+        lease_id: UUID,
+    ) -> None:
+        """
+        Handle a start that was refused (ADR 0130).
+
+        A job cancelled before it started is given up: this loop's own
+        lease, then the worker, then the node capacity. A job changed in
+        any other way, for example reclaimed by recovery, is not this
+        loop's to touch, so the loop leaves it.
+        """
+        current = self._job_repository.get_by_id(
+            job.id,
+            job.tenant_id,
+        )
+
+        if current is None or not current.is_cancelled():
+            return
+
+        gave_up = give_up_cancelled_assignment(
+            worker,
+            current,
+            lease_id,
+            lease_repository=self._lease_repository,
+            worker_repository=self._worker_repository,
+            job_repository=self._job_repository,
+            node_repository=self._node_repository,
+        )
+
+        if gave_up and self._record_job_events_service is not None:
+            self._record_job_events_service.record_for_job(
+                current,
+                event_type="JobCancelled",
             )
