@@ -457,3 +457,13 @@ the labels at 43 KB, for a file of 43,527 bytes, all 6 pass, and
 tests/website with tests/architecture passed 308. Replacing the CV is
 now a reviewed change: the pull request that swaps the file must update
 the pinned hash in the same diff.
+
+2026-12-28. The email signature loads its four images from the site, at
+https://aethergrid.co.ke/assets/: email-logo.png and github-icon.png were
+already there; aethergrid-icon.png and linkedin-icon.png are added, both
+48 by 48. The earlier signature pointed at an unfilled placeholder host,
+so its images were never on a public address.
+tests/website/test_site_email_images.py was written first and failed 2
+of its 4 checks, the two missing icons; with them added all 4 pass. Each
+image must be a PNG of at most 60 KB, icons square and at least 36px,
+the logo at least 300px wide.
