@@ -200,3 +200,15 @@ pass, including that no timeline label overlaps another or leaves the
 drawing, and the 153 demo unit tests pass. Removing min-w-0 alone made
 the page 1058px wide and failed exactly the two width checks; restored,
 all pass.
+
+2026-12-28. The phone fix is live, published as b3062e1 through
+scripts/publish_demo.sh, whose browser checks passed on the build
+before the upload and on the published page after it. Measured on
+demo.aethergrid.co.ke in headless Chromium: the page is 360, 390 and
+430px wide at those widths, where it was 698px, and the box of the
+smallest timeline label is 18px tall, where it was 5px; its font is
+13px drawn at its own size. Below about 1034px of screen, which
+includes phones and a 768px tablet, the 1000px timeline scrolls
+sideways inside its card while the page does not. This was chosen over
+shrinking the drawing to the card, which is what made its text
+unreadable.
