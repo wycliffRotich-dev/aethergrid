@@ -148,8 +148,6 @@ class RecoverOfflineNodeService:
                 worker,
             )
 
-            was_cancelling = job.is_cancelling()
-
             reclaimed = reclaim_job(
                 job,
                 node,
@@ -173,9 +171,12 @@ class RecoverOfflineNodeService:
                 reclaimed
                 and self._record_job_events_service is not None
             ):
+                # reclaim_job hands back the job as written: CANCELLED when
+                # it finished a cancel, even one that landed after this
+                # service read the job (ADR 0130).
                 event_type = (
                     "JobCancelled"
-                    if was_cancelling
+                    if job.is_cancelled()
                     else "JobReclaimed"
                 )
                 self._record_job_events_service.record_for_job(

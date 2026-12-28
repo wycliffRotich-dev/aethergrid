@@ -19,8 +19,6 @@ _JOB_REPOSITORY = re.compile(r"^_?jobs?(_repo(sitory)?)?$")
 ALLOWED = {
     # Creation: nothing is read before it.
     "app/application/services/create_job_service.py": 1,
-    # reclaim_job (slice 3).
-    "app/application/services/job_execution_support.py": 1,
     # The outcome write (slice 5).
     "app/application/services/report_job_outcome_service.py": 1,
     # The retry write (slice 4).
