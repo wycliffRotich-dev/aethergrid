@@ -6,6 +6,9 @@ from collections.abc import Callable
 from app.application.services.assign_worker_service import (
     AssignWorkerService,
 )
+from app.application.services.job_execution_support import (
+    release_held_capacity,
+)
 from app.application.services.record_job_events_service import (
     RecordJobEventsService,
 )
@@ -144,20 +147,28 @@ class SchedulerLoopService:
                 # The in-memory repository keeps one object per job, and
                 # a worker must hold that object. A job that is no longer
                 # SCHEDULED was changed right after the write, for
-                # example cancelled. It gets no worker, and its capacity
-                # goes back here, because with no lease and no worker no
-                # recovery path reaches it (ADR 0092, ADR 0130).
+                # example cancelled. It gets no worker, and a cancelled
+                # job's capacity goes back through its node, which only
+                # one writer can clear (ADR 0130).
                 current = self._job_repository.get_by_id(
                     written.id,
                     written.tenant_id,
                 )
 
                 if current is None or current.status != JobStatus.SCHEDULED:
-                    self._node_repository.release(
-                        node.id,
-                        node.tenant_id,
-                        job.resources,
-                    )
+                    if current is None:
+                        self._node_repository.release(
+                            node.id,
+                            node.tenant_id,
+                            job.resources,
+                        )
+                    elif current.is_cancelled():
+                        release_held_capacity(
+                            current,
+                            node.id,
+                            job_repository=self._job_repository,
+                            node_repository=self._node_repository,
+                        )
                     break
 
                 job = current
@@ -182,19 +193,35 @@ class SchedulerLoopService:
                     # scheduling decision and give the node's
                     # capacity back so the job is retried on the
                     # very next tick instead of being stranded.
-                    self._node_repository.release(
-                        node.id,
-                        node.tenant_id,
-                        job.resources,
-                    )
-
                     unscheduled = self._write(job, Job.unschedule)
 
                     if unscheduled is None:
                         # The job was changed after it was scheduled,
                         # for example cancelled. It stays as stored, and
-                        # its capacity went back above (ADR 0130).
+                        # a cancelled job's capacity goes back through
+                        # its node, which only one writer can clear
+                        # (ADR 0130).
+                        changed = self._job_repository.get_by_id(
+                            job.id,
+                            job.tenant_id,
+                        )
+
+                        if changed is not None and changed.is_cancelled():
+                            release_held_capacity(
+                                changed,
+                                node.id,
+                                job_repository=self._job_repository,
+                                node_repository=self._node_repository,
+                            )
                         break
+
+                    # The unschedule write cleared the job's node, so this
+                    # tick owns the capacity and returns it.
+                    self._node_repository.release(
+                        node.id,
+                        node.tenant_id,
+                        job.resources,
+                    )
 
                     job = unscheduled
 

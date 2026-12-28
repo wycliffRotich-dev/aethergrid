@@ -298,6 +298,25 @@ class Job:
             JobStatus.CANCELLED,
         )
 
+    def release_node(
+        self,
+    ) -> None:
+        """
+        Give up the node of a CANCELLED job (ADR 0130).
+
+        A job holds its node's capacity while assigned_node_id is set. The
+        writer that clears it in a fenced write returns the capacity, so
+        clearing it is how a release is claimed exactly once. Only a
+        cancelled job gives up its node this way. Unschedule, retry and
+        reclaim clear the node with their own transition.
+        """
+        if not self.is_cancelled():
+            raise InvalidJobTransition(
+                "Only a cancelled job gives up its node this way."
+            )
+
+        self.assigned_node_id = None
+
     def request_cancellation(
         self,
     ) -> None:
