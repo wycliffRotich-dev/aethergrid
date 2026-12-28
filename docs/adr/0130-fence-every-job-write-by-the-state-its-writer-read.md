@@ -79,6 +79,33 @@ InvalidJobTransition, which ended the whole tick.
    - a start of a job already RUNNING for the calling worker succeeds
      without a write, so an agent that retries a start whose answer was
      lost is not refused.
+7. Recovery, slice 3, in reclaim_job:
+   - the reclaim is applied to a copy and written with a fenced write. The
+     node's capacity is released only after that write lands, and the
+     caller's job is then given the job as written;
+   - when the write is refused, recovery reads the job again. A CANCELLED
+     job returns its capacity through the token. A job that is still the
+     assignment recovery took is reclaimed from the state just read: the
+     same retry count and node, no lease (recovery deleted the
+     assignment's lease, so any lease is a new assignment's), and a status
+     that moved forward from SCHEDULED to RUNNING to CANCELLING. Anything
+     else is left as stored. The status only moves forward, so recovery
+     writes at most three times. This finishes a cancel that landed on a
+     running job, which nothing else reaches once the lease and the
+     worker are gone;
+   - a job that went through CANCELLING holds no capacity even with its
+     node still set: the outcome that confirmed the cancel credited the
+     node, and a reclaim of a CANCELLING job clears it. So
+     release_held_capacity returns nothing for such a job (Decision 5);
+   - RecoverExpiredLeaseService and RecoverOfflineNodeService take the
+     event from the job as written: JobCancelled when it ended CANCELLED;
+   - the fence compares lifecycle fields, so a job unscheduled and
+     scheduled again on the same node between recovery's read and write
+     would look unchanged. Recovery never meets that case: the scheduler
+     unschedules only a job it has not handed to a worker, and every
+     recovery path reaches a job through a worker's lease or running job,
+     which exist only after the job was handed over. A version column
+     would close it in storage, as a schema change of its own.
 
 ## Slices
 
@@ -89,8 +116,8 @@ InvalidJobTransition, which ended the whole tick.
      stored on a node. Done.
    - 2b: the fenced start in StartJobService and WorkerExecutionLoop,
      replacing persist_job_started (Decision 6). Done.
-3. reclaim_job. Recovery must not write a reclaimed state over a job
-   changed since recovery read it.
+3. reclaim_job, used by RecoverExpiredLeaseService,
+   RecoverOfflineNodeService and CreateWorkerService (Decision 7). Done.
 4. RetryJobService. A second concurrent retry must not write QUEUED over
    a job the first retry already moved on.
 5. The outcome writes in ReportJobOutcomeService and
@@ -110,6 +137,10 @@ InvalidJobTransition, which ended the whole tick.
 - A worker never runs a job cancelled before it started, on any backend,
   and the assignment is given up at once instead of waiting for its lease
   to expire. A start reads the job once more after its write.
+- Recovery never writes a reclaimed job over a finished, cancelled or
+  newly assigned job, two recovery paths reclaim one job once, and a
+  cancel that lands while recovery runs ends CANCELLED and is recorded as
+  JobCancelled.
 
 ## Not Claimed
 
@@ -137,6 +168,7 @@ InvalidJobTransition, which ended the whole tick.
 pytest -q tests/application/test_scheduler_loop_cancel_race.py \
   tests/application/test_cancelled_job_capacity_returned_once.py \
   tests/application/test_start_refuses_a_cancelled_job.py \
+  tests/application/test_reclaim_is_fenced.py \
   tests/presentation/test_start_refuses_a_cancelled_job_api.py \
   tests/architecture/test_job_writes_are_fenced.py
 ```
@@ -212,3 +244,34 @@ already-running check fails the retried start on both backends. The guard
 list drops job_execution_support.py from 2 to 1. tests/architecture,
 tests/domain, tests/application, tests/presentation and tests/scripts give
 2559 passed with the Postgres test database. ruff and mypy are clean.
+
+2026-12-28. Slice 3, recovery. Ten tests, each on the in-memory backend
+and on Postgres, hook the point just before recovery's job write. The
+other writers start from their own earlier read, and the cancel is the
+real CancelJobService. Run against an untouched worktree of main they
+give 20 failed, each on an assertion of the race it hooks: recovery's
+write landed where it must be refused, a retry was consumed, QUEUED
+replaced CANCELLED, the node was credited twice, or JobReclaimed was
+recorded for a cancel. The first run with the fix gave 4 failed, and both
+causes were in my change. Recovery compared the refused job with its own
+live copy, which in memory is the stored job the cancel had just changed,
+so the forward check saw CANCELLING against CANCELLING; it now compares
+with the snapshot it wrote against. And one test unscheduled the job and
+scheduled it again on the same node, which leaves every fenced field as
+recovery read it, so no conditional write can see it. Production never
+does that to a job a worker holds (Decision 7), and the test was replaced
+by one that proves the forward rule bounds the loop. With the fix the ten
+tests, the guard, the earlier slices' tests and the recovery tests give
+120 passed. Ten breaks by hand each fail exactly the expected tests. A
+plain save fails nine of the ten tests on both backends. Dropping the
+lease, retry or node check, or the forward rule, each fails its own test
+on both backends. Giving up after a refusal fails the running cancel, the
+scheduled cancel and the event test on both backends. Crediting a job
+that went through CANCELLING fails that test on both backends. Taking the
+event from CANCELLING fails the event test on both backends. Not handing
+the caller the written job fails the running cancel and the event test on
+Postgres only, since in memory the caller holds the stored job. Comparing
+with the live copy fails those two tests in memory only. The guard list
+drops job_execution_support.py. tests/architecture, tests/domain,
+tests/application, tests/presentation and tests/scripts give 2579 passed
+with the Postgres test database. ruff and mypy are clean.

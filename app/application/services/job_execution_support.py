@@ -6,6 +6,7 @@ from uuid import UUID
 from app.domain.entities.job import Job
 from app.domain.entities.node import Node
 from app.domain.entities.worker import Worker
+from app.domain.enums.job_status import JobStatus
 from app.domain.exceptions.invalid_job_transition import (
     InvalidJobTransition,
 )
@@ -131,9 +132,17 @@ def release_held_capacity(
     capacity allocated, which under-reports free capacity instead of
     over-reporting it, the safe direction (ADR 0092).
 
+    A job that went through CANCELLING holds no capacity even when its node
+    is still set: the outcome that confirmed the cancel credited the node,
+    and a reclaim of a CANCELLING job clears the node itself. So such a job
+    returns nothing here.
+
     Returns True when this call returned the capacity.
     """
     if job.assigned_node_id != node_id:
+        return False
+
+    if job.cancellation_requested_at is not None:
         return False
 
     expected = copy.deepcopy(job)
@@ -152,6 +161,15 @@ def release_held_capacity(
     return True
 
 
+# Within one assignment a job's status only moves forward, in this order.
+# Recovery finishes a reclaim only while the job keeps moving along it.
+_ASSIGNMENT_ORDER = {
+    JobStatus.SCHEDULED: 0,
+    JobStatus.RUNNING: 1,
+    JobStatus.CANCELLING: 2,
+}
+
+
 def reclaim_job(
     job: Job,
     node: Node | None,
@@ -162,80 +180,69 @@ def reclaim_job(
     lease_already_deleted: bool = False,
 ) -> bool:
     """
-    Reclaim a job abandoned by infrastructure failure: delete
-    its lease, release its node's allocated resources, and
-    transition the job itself via Job.reclaim().
+    Reclaim a job abandoned by infrastructure failure: delete its lease,
+    write the reclaimed job, then release its node's allocated resources.
 
-    This exact three-step sequence, in this exact order, has
-    now been independently reimplemented by hand three times
+    This sequence was reimplemented by hand three times
     (RecoverExpiredLeaseService, RecoverOfflineNodeService,
-    CreateWorkerService) and shipped with a real bug in each
-    of those three. The goal of naming it here, the same
-    reasoning as start_held_job above, is that the next
-    recovery path this codebase grows does not get a chance to
-    rediscover it a fourth time.
+    CreateWorkerService) and shipped with a real bug in each. It lives
+    here so the next recovery path does not rediscover it.
 
     Ordering matters and is deliberately not configurable:
 
-    1. The lease is deleted first, before the job is touched.
-       This closes the window where a worker's background
-       renewal thread could successfully renew a lease that
-       reconciliation has already decided to reclaim -- see
-       RecoverExpiredLeaseService's original docstring for the
-       full race this prevents.
-    2. Job.reclaim() runs next, and the job is saved only if
-       reclaim() succeeds. A job that can no longer be reclaimed
-       returns False here and is not credited to the node,
-       because a job that already finished released its
-       capacity when its outcome was reported, and crediting
-       it again would make the node report capacity it does
-       not have. A CANCELLED job is the exception: cancelling
-       a job that has not started never releases its capacity,
-       so it is released here, once.
-    3. The node's resources are released and the node is saved
-       last. The node is passed in already resolved, so
-       Job.reclaim() clearing job.assigned_node_id does not
-       affect it. A crash between the job save and the node save
-       leaves capacity allocated, which under-reports free
-       capacity instead of over-reporting it, the safe direction.
+    1. The lease is deleted first, before the job is touched. This closes
+       the window where a worker's renewal could renew a lease that
+       reconciliation already decided to reclaim (see
+       RecoverExpiredLeaseService).
+    2. The reclaimed job is written with save_if_unchanged, over the job
+       recovery read, from a copy (ADR 0130). Job.reclaim never changes
+       the caller's job before the write, which in the in-memory
+       repository is the stored job.
+    3. The node's resources are released last, and only after the write
+       lands. A crash between the two leaves capacity allocated, which
+       under-reports free capacity, the safe direction (ADR 0092).
 
-    The lease is deleted in the job's tenant. A lease carries the
-    tenant of its job (ADR 0075), so no other tenant's lease can
-    be touched.
+    When the write is refused, another writer changed the job since
+    recovery read it, and the job is read again:
 
-    node is passed in already resolved, not looked up here,
-    since how to find it genuinely differs per caller: some
-    already hold it (Worker.node), others must look it up via
-    job.assigned_node_id. Pass None if there is nothing to
-    release, or if the caller has already determined the node
-    no longer exists; this function will simply skip that step.
+    - A CANCELLED job returns its capacity through the capacity token,
+      at most once, and False is returned.
+    - A job that is still the assignment recovery took is reclaimed from
+      the state just read. It is the same assignment when the retry count
+      and the node are unchanged, no lease exists (recovery deleted the
+      assignment's lease, so any lease is a new assignment's), and the
+      status moved forward from SCHEDULED to RUNNING to CANCELLING. The
+      status can only move forward, so this writes at most three times.
+      It finishes a cancel that landed on a running job, which no other
+      recovery path reaches once the lease and the worker are gone.
+    - Anything else, a finished job, a job another recovery reclaimed
+      first, or a new assignment, is left as stored, and False is
+      returned. Its capacity is its own writer's.
 
-    Returns True if the job was successfully reclaimed, False
-    if the job was no longer in a reclaimable state
-    (Job.reclaim() raised InvalidJobTransition). The lease is
-    already deleted either way; a False return means there is
-    nothing further for the caller to persist for this job,
-    not that anything failed. Callers that want to log or
-    record an event only on success should check the return
-    value.
+    A job that cannot be reclaimed when first read returns False and is
+    not credited, because a finished job released its capacity when its
+    outcome was reported. A CANCELLED job is the exception: its capacity
+    goes back through the capacity token.
 
-    Does not touch the worker or record any event; both
-    remain the caller's responsibility, since what "recovering
-    the worker" or "which event to record" means differs by
-    caller (for example, RecoverExpiredLeaseService records
-    JobCancelled instead of JobReclaimed for a job that was
-    already CANCELLING).
+    The lease is deleted in the job's tenant. A lease carries the tenant
+    of its job (ADR 0075), so no other tenant's lease can be touched.
 
-    lease_already_deleted: pass True when the caller has
-    already deleted the lease itself, conditionally, via
-    LeaseRepository.delete_if_expired -- and confirmed it
-    actually removed a row. This exists so a caller whose
-    reclaim decision depends on the lease still being expired
-    at delete time (not just at an earlier snapshot read) can
-    perform that fenced check before calling this function,
-    rather than this function deleting unconditionally and
-    silently reclaiming a job whose lease was legitimately
-    renewed in between. See RecoverExpiredLeaseService.
+    node is passed in already resolved, since how to find it differs per
+    caller. Pass None if there is nothing to release; this function then
+    skips that step.
+
+    Returns True when this call wrote the reclaimed job. The caller's job
+    then holds the job as written, so the caller can tell a finished
+    cancel (CANCELLED) from a reclaim (QUEUED or FAILED). False means
+    there is nothing further for the caller to persist for this job. The
+    lease is already deleted either way.
+
+    Does not touch the worker or record any event; both remain the
+    caller's responsibility.
+
+    lease_already_deleted: pass True when the caller already deleted the
+    lease itself, conditionally, via LeaseRepository.delete_if_expired,
+    and confirmed it removed a row. See RecoverExpiredLeaseService.
     """
     if not lease_already_deleted:
         lease_repository.delete(
@@ -243,30 +250,102 @@ def reclaim_job(
             job.tenant_id,
         )
 
-    try:
-        job.reclaim()
-    except InvalidJobTransition:
-        if job.is_cancelled() and node is not None:
-            # The capacity goes back only if this call claims it, by
-            # clearing the job's node in a fenced write (ADR 0130).
-            release_held_capacity(
-                job,
-                node.id,
-                job_repository=job_repository,
-                node_repository=node_repository,
-            )
+    first = copy.deepcopy(job)
+    current = job
 
-        return False
+    while True:
+        expected = copy.deepcopy(current)
+        candidate = copy.deepcopy(current)
 
-    job_repository.save(
-        job,
-    )
+        try:
+            candidate.reclaim()
+        except InvalidJobTransition:
+            if current.is_cancelled() and node is not None:
+                # The capacity goes back only if this call claims it, by
+                # clearing the job's node in a fenced write (ADR 0130).
+                release_held_capacity(
+                    current,
+                    node.id,
+                    job_repository=job_repository,
+                    node_repository=node_repository,
+                )
+
+            return False
+
+        if job_repository.save_if_unchanged(candidate, expected):
+            break
+
+        stored = job_repository.get_by_id(job.id, job.tenant_id)
+
+        if stored is None:
+            return False
+
+        if not stored.is_cancelled() and not _same_assignment(
+            first,
+            expected,
+            stored,
+            lease_repository,
+        ):
+            return False
+
+        current = stored
+
+    _adopt(job, candidate)
 
     if node is not None:
         node_repository.release(
             node.id,
             node.tenant_id,
-            job.resources,
+            candidate.resources,
         )
 
     return True
+
+
+def _same_assignment(
+    first: Job,
+    previous: Job,
+    stored: Job,
+    lease_repository: LeaseRepository,
+) -> bool:
+    """
+    Whether stored is still the assignment recovery took when it read
+    first, after a refused write over previous (ADR 0130).
+    """
+    if stored.retry_count != first.retry_count:
+        return False
+
+    if stored.assigned_node_id != first.assigned_node_id:
+        return False
+
+    if not _moved_forward(previous, stored):
+        return False
+
+    # Recovery deleted the assignment's lease, so a lease that exists now
+    # belongs to a new assignment.
+    return lease_repository.get_by_job_id(stored.id, stored.tenant_id) is None
+
+
+def _moved_forward(
+    previous: Job,
+    stored: Job,
+) -> bool:
+    before = _ASSIGNMENT_ORDER.get(previous.status)
+    after = _ASSIGNMENT_ORDER.get(stored.status)
+
+    return before is not None and after is not None and after > before
+
+
+def _adopt(
+    target: Job,
+    source: Job,
+) -> None:
+    """
+    Copy the job as written onto the caller's job, so the caller reads
+    the outcome of the reclaim from it.
+    """
+    if target is source:
+        return
+
+    for slot in Job.__slots__:
+        setattr(target, slot, copy.deepcopy(getattr(source, slot)))
