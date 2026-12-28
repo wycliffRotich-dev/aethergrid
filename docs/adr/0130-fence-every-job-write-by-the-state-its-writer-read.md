@@ -106,6 +106,14 @@ InvalidJobTransition, which ended the whole tick.
      recovery path reaches a job through a worker's lease or running job,
      which exist only after the job was handed over. A version column
      would close it in storage, as a schema change of its own.
+8. The retry, slice 4, in RetryJobService:
+   - the retry is applied to a copy and written with a fenced write, so
+     nothing changes before the write;
+   - only a retry moves a FAILED job, so a refused write means another
+     retry handled the same failure first. A retry is a request about the
+     failure it saw, so the job is returned as stored and is not retried a
+     second time, even if it has since failed again. The route answers 200
+     with that job, as it already does for a retry with nothing to do.
 
 ## Slices
 
@@ -118,8 +126,7 @@ InvalidJobTransition, which ended the whole tick.
      replacing persist_job_started (Decision 6). Done.
 3. reclaim_job, used by RecoverExpiredLeaseService,
    RecoverOfflineNodeService and CreateWorkerService (Decision 7). Done.
-4. RetryJobService. A second concurrent retry must not write QUEUED over
-   a job the first retry already moved on.
+4. RetryJobService (Decision 8). Done.
 5. The outcome writes in ReportJobOutcomeService and
    WorkerExecutionLoop. ADR 0029 lets a finished job overwrite
    CANCELLING. That rule becomes an explicit check, and nothing may
@@ -141,6 +148,8 @@ InvalidJobTransition, which ended the whole tick.
   newly assigned job, two recovery paths reclaim one job once, and a
   cancel that lands while recovery runs ends CANCELLED and is recorded as
   JobCancelled.
+- One failure is retried once, however many retries of it race, and a
+  late retry never requeues a job that was already scheduled or ran again.
 
 ## Not Claimed
 
@@ -169,6 +178,7 @@ pytest -q tests/application/test_scheduler_loop_cancel_race.py \
   tests/application/test_cancelled_job_capacity_returned_once.py \
   tests/application/test_start_refuses_a_cancelled_job.py \
   tests/application/test_reclaim_is_fenced.py \
+  tests/application/test_retry_is_fenced.py \
   tests/presentation/test_start_refuses_a_cancelled_job_api.py \
   tests/architecture/test_job_writes_are_fenced.py
 ```
@@ -275,3 +285,21 @@ with the live copy fails those two tests in memory only. The guard list
 drops job_execution_support.py. tests/architecture, tests/domain,
 tests/application, tests/presentation and tests/scripts give 2579 passed
 with the Postgres test database. ruff and mypy are clean.
+
+2026-12-28. Slice 4, the retry. Three tests, each on the in-memory backend
+and on Postgres, hook the point just before the retry's write. Run against
+an untouched worktree of main they give 5 failed, 1 passed, each failure an
+assertion: the late retry wrote QUEUED over a job the other retry had
+already scheduled, and over a job that had run and failed again since, and
+in memory the retry changed the stored job before its write. The one pass
+is that last test on Postgres, which builds a new job on every read, so
+the in-place change cannot show there. With the fix the three tests, the
+guard and the existing retry test give 8 passed. Three breaks by hand each
+fail exactly the expected tests. A plain save fails the first two tests on
+both backends. Retrying again after a refusal fails the second test on
+both backends. Applying the retry to the job read fails the third test in
+memory only. The guard list drops retry_job_service.py and now lists the
+creation of a job and the two outcome writes of slice 5.
+tests/architecture, tests/domain, tests/application, tests/presentation
+and tests/scripts give 2585 passed with the Postgres test database. ruff
+and mypy are clean.
