@@ -21,8 +21,6 @@ ALLOWED = {
     "app/application/services/create_job_service.py": 1,
     # The outcome write (slice 5).
     "app/application/services/report_job_outcome_service.py": 1,
-    # The retry write (slice 4).
-    "app/application/services/retry_job_service.py": 1,
     # The worker's outcome write (slice 5).
     "app/application/workers/worker_execution_loop.py": 1,
 }
