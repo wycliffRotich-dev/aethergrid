@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import copy
+
 from app.domain.entities.job import Job
 from app.domain.entities.node import Node
 from app.domain.entities.worker import Worker
@@ -13,6 +15,7 @@ from app.domain.repositories.lease_repository import (
 from app.domain.repositories.node_repository import (
     NodeRepository,
 )
+from app.domain.value_objects.node_id import NodeId
 
 
 def persist_job_started(
@@ -34,6 +37,48 @@ def persist_job_started(
     """
     if worker.running_job is not None:
         job_repository.save(worker.running_job)
+
+
+def release_held_capacity(
+    job: Job,
+    node_id: NodeId,
+    *,
+    job_repository: JobRepository,
+    node_repository: NodeRepository,
+) -> bool:
+    """
+    Return the capacity a CANCELLED job holds on node_id, exactly once
+    (ADR 0130).
+
+    The job holds its node's capacity while assigned_node_id is set. This
+    clears it with a fenced write and returns the capacity only if that
+    write lands. A job that no longer holds node_id returns nothing, and a
+    refused write means another writer cleared the node first or changed
+    the job since it was read, so this returns nothing either.
+
+    The write comes before the release. A crash between the two leaves the
+    capacity allocated, which under-reports free capacity instead of
+    over-reporting it, the safe direction (ADR 0092).
+
+    Returns True when this call returned the capacity.
+    """
+    if job.assigned_node_id != node_id:
+        return False
+
+    expected = copy.deepcopy(job)
+    candidate = copy.deepcopy(job)
+    candidate.release_node()
+
+    if not job_repository.save_if_unchanged(candidate, expected):
+        return False
+
+    node_repository.release(
+        node_id,
+        job.tenant_id,
+        job.resources,
+    )
+
+    return True
 
 
 def reclaim_job(
@@ -131,10 +176,13 @@ def reclaim_job(
         job.reclaim()
     except InvalidJobTransition:
         if job.is_cancelled() and node is not None:
-            node_repository.release(
+            # The capacity goes back only if this call claims it, by
+            # clearing the job's node in a fenced write (ADR 0130).
+            release_held_capacity(
+                job,
                 node.id,
-                node.tenant_id,
-                job.resources,
+                job_repository=job_repository,
+                node_repository=node_repository,
             )
 
         return False

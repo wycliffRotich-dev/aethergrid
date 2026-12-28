@@ -51,17 +51,29 @@ InvalidJobTransition, which ended the whole tick.
    count must equal an exact list that shrinks with each slice. A new
    unconditional job write fails CI (ADR 0129), and so does fencing a
    listed write without taking it off the list.
+5. A job holds its node's capacity while assigned_node_id is set, and the
+   capacity is returned exactly once, by the writer whose fenced write
+   clears it. Job.release_node clears the node of a CANCELLED job, and
+   release_held_capacity returns the capacity only if that write lands.
+   A writer whose write is refused returns nothing. The write comes
+   before the release, so a crash between them under-reports free
+   capacity, the safe direction (ADR 0092).
 
 ## Slices
 
-1. The scheduler, schedule and unschedule. Done in this change.
-2. persist_job_started, called by StartJobService and
-   WorkerExecutionLoop. A start must not write RUNNING over a job
-   cancelled after the scheduler handed it to a worker, and a refused
-   start gives up the assignment at once: lease released (ADR 0034),
-   worker IDLE, capacity returned. Until it lands, a cancel that arrives
-   after the scheduler's re-read and before the start can be written
-   over by the start. The guard lists that write.
+1. The scheduler, schedule and unschedule. Done.
+2. The start, in two parts.
+   - 2a: the capacity token (Decision 5), used by reclaim_job's
+     cancelled branch and by the scheduler for a cancelled job already
+     stored on a node. Done.
+   - 2b: persist_job_started, called by StartJobService and
+     WorkerExecutionLoop. A start must not write RUNNING over a job
+     cancelled after the scheduler handed it to a worker, and a refused
+     start gives up the assignment at once: its own lease deleted by id
+     (ADR 0034), worker IDLE, capacity returned through the token. Until
+     it lands, a cancel that arrives after the scheduler's re-read and
+     before the start can be written over by the start. The guard lists
+     that write.
 3. reclaim_job. Recovery must not write a reclaimed state over a job
    changed since recovery read it.
 4. RetryJobService. A second concurrent retry must not write QUEUED over
@@ -76,6 +88,8 @@ InvalidJobTransition, which ended the whole tick.
 - The scheduler can no longer bring back a cancelled job on any backend,
   and the in-memory scheduler no longer ends its tick on one.
 - A job the scheduler does not schedule keeps no node capacity.
+- A cancelled job's capacity is credited once, even when two paths
+  release it at the same moment.
 - The scheduler reads each job it schedules once more, one primary key
   read per job.
 
@@ -122,4 +136,27 @@ right-after cases, dropping the release on a refused schedule fails both
 capacity cases, and dropping the InvalidJobTransition catch fails both
 in-memory cases. tests/architecture, tests/application and
 tests/presentation give 1557 passed with the Postgres test database.
+ruff and mypy are clean.
+
+2026-12-28. Slice 2a, the capacity token. Designing the refused start for
+slice 2b showed that nothing on a job recorded whether its capacity had
+been returned. The scheduler, reclaim_job's cancelled branch and the
+outcome writes each returned it on their own reasoning, and
+RecoverOfflineNodeService reclaims a job that has no lease, so a second
+credit was possible. With main's code the new and changed tests give 11
+failed, 2 passed: two reclaim_job calls on one cancelled job credit its
+node twice on both backends, the scheduler returns capacity but leaves
+the cancelled job holding its node, and Job has no release_node. With the
+token they give 13 passed. Five breaks by hand. A plain save in place of
+the token write fails all four reclaim cases. The expected set named
+three; the fourth, the in-memory second read of the same stored object,
+fails too because the in-memory save stores the new object and leaves the
+reader's object holding the node, so it acts as a stale copy, which is the
+correct outcome. Dropping the check that the job still holds the node
+fails that in-memory case alone. Dropping the token release after a
+refused unschedule fails both unschedule cases, dropping it after the
+re-read fails both right-after cases, and letting release_node clear a job
+that is not CANCELLED fails both domain refusals. tests/architecture,
+tests/domain, tests/application and tests/presentation give 1804 passed
+with the Postgres test database, ADR 0092's capacity tests included.
 ruff and mypy are clean.

@@ -194,6 +194,9 @@ def test_a_job_cancelled_before_the_scheduler_unschedules_it_stays_cancelled(
     stored = jobs.get_by_id(job.id, DEFAULT_TENANT_ID)
     assert stored is not None
     assert stored.status == JobStatus.CANCELLED
+    # The capacity token (ADR 0130 slice 2a): the job no longer holds
+    # the node, so no later path can return its capacity again.
+    assert stored.assigned_node_id is None
     assert _event_types(events) == ["JobScheduled"]
     after = nodes.get_by_id(node.id, DEFAULT_TENANT_ID)
     assert after is not None
@@ -226,6 +229,9 @@ def test_a_job_cancelled_right_after_it_is_scheduled_gets_no_worker(
     stored = jobs.get_by_id(job.id, DEFAULT_TENANT_ID)
     assert stored is not None
     assert stored.status == JobStatus.CANCELLED
+    # The capacity token (ADR 0130 slice 2a): the job no longer holds
+    # the node, so no later path can return its capacity again.
+    assert stored.assigned_node_id is None
     assert _event_types(events) == ["JobScheduled"]
     after = nodes.get_by_id(node.id, DEFAULT_TENANT_ID)
     assert after is not None
