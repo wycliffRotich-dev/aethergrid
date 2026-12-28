@@ -444,3 +444,16 @@ stays 88px with the links on one line at 1280px and 1024px; it is
 Escape and a tap outside close them. Removing the rule that keeps the
 nav closed failed the test for it and the browser check. Restored, both
 pass.
+
+2026-12-28. The Download CV button on the home and About pages now
+serves the Lead Engineer CV, which adds the Actoz role started on
+1 December 2026. tests/website/test_site_cv.py was written first and
+failed 2 of its 6 tests against main: the served file was not the
+approved one, pinned by its SHA-256, and its PDF metadata still named
+the old Platform Engineer role. Copying in the new PDF while leaving
+both labels at 40 KB failed exactly the two size label checks, one per
+page, so a label that drifts from the file it describes is caught. With
+the labels at 43 KB, for a file of 43,527 bytes, all 6 pass, and
+tests/website with tests/architecture passed 308. Replacing the CV is
+now a reviewed change: the pull request that swaps the file must update
+the pinned hash in the same diff.
