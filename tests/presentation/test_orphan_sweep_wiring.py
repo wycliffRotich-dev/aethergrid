@@ -5,7 +5,6 @@ from __future__ import annotations
 from app.application.reconciliation.recover_orphaned_job_service import (
     RecoverOrphanedJobService,
 )
-
 from app.presentation.dependencies import get_reconciliation_loop
 
 

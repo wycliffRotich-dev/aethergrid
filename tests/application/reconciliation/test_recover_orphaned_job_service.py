@@ -12,11 +12,11 @@ import copy
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from psycopg_pool import ConnectionPool
+
 from app.application.reconciliation.recover_orphaned_job_service import (
     RecoverOrphanedJobService,
 )
-from psycopg_pool import ConnectionPool
-
 from app.application.services.cancel_job_service import CancelJobService
 from app.application.services.record_job_events_service import (
     RecordJobEventsService,
