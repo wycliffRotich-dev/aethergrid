@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed. Accepted when slice 5 lands and the guard in
+Accepted. Slice 5 landed, and the guard in
 tests/architecture/test_job_writes_are_fenced.py lists only the creation
 of a job.
 
@@ -114,6 +114,33 @@ InvalidJobTransition, which ended the whole tick.
      failure it saw, so the job is returned as stored and is not retried a
      second time, even if it has since failed again. The route answers 200
      with that job, as it already does for a retry with nothing to do.
+9. The outcome, slice 5, in ReportJobOutcomeService and
+   WorkerExecutionLoop, through store_outcome:
+   - the worker lets go of the job with Worker.finish_job, which does not
+     touch the job. The outcome is applied to a copy of the job read
+     fresh and written with a fenced write, so a worker's own copy, which
+     may carry a cancel request it stamped itself, never decides what is
+     written;
+   - the job must still have the retry count it ran with. Every new
+     assignment after a running job comes through a reclaim or a retry,
+     and both move it;
+   - ADR 0029's rule is an explicit check: when the write is refused
+     because the job moved from RUNNING to CANCELLING, the outcome is
+     written once more over the CANCELLING job, which keeps the cancel
+     request. Any other change ends it, so there are at most two writes;
+   - an outcome the stored job cannot take, such as finishing a job
+     recovery failed, is not written. Nothing overwrites a terminal job;
+   - the node is credited only after the outcome's write lands, so the
+     outcome and recovery never both credit it;
+   - an outcome not stored credits nothing and records no event.
+     ReportJobOutcomeService answers JobOutcomeNotStoredError, a
+     WorkerJobMismatchError, which the outcome routes already answer with
+     409. The worker loop logs a warning;
+   - the outcome leaves assigned_node_id set on the finished job. The
+     capacity token is only consulted for a CANCELLED job, and a job that
+     went through CANCELLING returns nothing (Decision 7). Clearing the
+     node would change what every reader of a finished job sees, which is
+     a domain change of its own.
 
 ## Slices
 
@@ -128,9 +155,7 @@ InvalidJobTransition, which ended the whole tick.
    RecoverOfflineNodeService and CreateWorkerService (Decision 7). Done.
 4. RetryJobService (Decision 8). Done.
 5. The outcome writes in ReportJobOutcomeService and
-   WorkerExecutionLoop. ADR 0029 lets a finished job overwrite
-   CANCELLING. That rule becomes an explicit check, and nothing may
-   overwrite a terminal job.
+   WorkerExecutionLoop (Decision 9). Done.
 
 ## Consequences
 
@@ -150,11 +175,15 @@ InvalidJobTransition, which ended the whole tick.
   JobCancelled.
 - One failure is retried once, however many retries of it race, and a
   late retry never requeues a job that was already scheduled or ran again.
+- An outcome never overwrites a terminal or reclaimed job or a later
+  assignment, keeps a cancel request that landed during the run, and the
+  node is credited once whether the outcome or recovery gets there first.
+  Every job write but the creation of a job is fenced.
 
 ## Not Claimed
 
 - That a finished job may not overwrite CANCELLING. ADR 0029 allows it on
-  purpose, and slice 5 keeps it as an explicit rule.
+  purpose, and Decision 9 keeps it as an explicit rule.
 - That creating a job is fenced. Nothing is read before it.
 
 ## Alternatives Considered
@@ -179,6 +208,7 @@ pytest -q tests/application/test_scheduler_loop_cancel_race.py \
   tests/application/test_start_refuses_a_cancelled_job.py \
   tests/application/test_reclaim_is_fenced.py \
   tests/application/test_retry_is_fenced.py \
+  tests/application/test_outcome_is_fenced.py \
   tests/presentation/test_start_refuses_a_cancelled_job_api.py \
   tests/architecture/test_job_writes_are_fenced.py
 ```
@@ -303,3 +333,38 @@ creation of a job and the two outcome writes of slice 5.
 tests/architecture, tests/domain, tests/application, tests/presentation
 and tests/scripts give 2585 passed with the Postgres test database. ruff
 and mypy are clean.
+
+2026-12-28. Slice 5, the outcome. Eight tests, each on the in-memory
+backend and on Postgres, cover the agent's report through
+ReportJobOutcomeService and the worker loop. Run against an untouched
+worktree of main they give 15 failed, 1 passed. Fourteen failures are
+assertions: the outcome erased a cancel request that landed first, wrote
+COMPLETED over a job recovery reclaimed or failed and over a later
+assignment, credited the node twice, kept writing over a job that did not
+move forward, and in memory showed COMPLETED before its write. The
+fifteenth is main crashing with InvalidJobTransition from FAILED to
+COMPLETED when the agent reports a job recovery already failed, which
+answers 500 in production. The one pass is the in-place test on Postgres,
+which reads a fresh job every time. With the fix the new tests, the
+guard, and the outcome, worker loop and earlier slices' tests gave 111
+passed and 1 failed: test_the_outcome_event_is_written_after_the_outcome_is_saved
+recorded only save() calls, and the outcome now writes through
+save_if_unchanged. The order it guards, worker, then job, then event, is
+unchanged, so the test now records both kinds of job write, with its
+assertion as it was, and passes. Eight breaks by hand. Seven fail exactly
+the expected tests. A plain save fails the first six tests on both
+backends. Giving up after a refusal fails both cancel tests on both
+backends. Dropping the retry check fails the later assignment on both
+backends. Dropping the forward rule fails the bound test on both
+backends. Not catching a transition the stored job cannot take fails the
+failed-job test on both backends. The loop recording an event for an
+outcome not stored fails its test on both backends. A silent service
+fails the four refusal tests on both backends. Applying the outcome to
+the stored job in place was expected to fail the in-place test in memory,
+and it also fails both cancel tests in memory: the stored job itself
+changes before the fenced write compares it, so after the cancel the
+outcome refuses its own write and is dropped. That is the correct
+outcome, and the expected set was wrong. The guard lists only the
+creation of a job. tests/architecture, tests/domain, tests/application,
+tests/presentation and tests/scripts give 2601 passed with the Postgres
+test database. ruff and mypy are clean.

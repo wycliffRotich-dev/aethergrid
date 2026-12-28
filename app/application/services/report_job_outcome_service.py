@@ -1,8 +1,13 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
+from functools import partial
 from uuid import UUID
 
+from app.application.services.job_execution_support import (
+    store_outcome,
+)
 from app.application.services.record_job_events_service import (
     RecordJobEventsService,
 )
@@ -11,6 +16,9 @@ from app.application.services.release_lease_service import (
 )
 from app.domain.entities.job import Job
 from app.domain.entities.worker import Worker
+from app.domain.exceptions.job_outcome_not_stored_error import (
+    JobOutcomeNotStoredError,
+)
 from app.domain.exceptions.worker_job_mismatch_error import (
     WorkerJobMismatchError,
 )
@@ -48,6 +56,13 @@ class ReportJobOutcomeService:
     floor" principle WorkerExecutionLoop already applies to a
     lost lease during renewal. Nothing here is saved unless
     lease release succeeds first.
+
+    The outcome is written over the job as stored, with a fenced write,
+    only while the job is still the assignment that ran (ADR 0130). A
+    cancel that landed during the run is kept (ADR 0029). An outcome that
+    is not stored, because recovery reclaimed or failed the job or another
+    writer finished it first, credits nothing, records no event, and
+    answers JobOutcomeNotStoredError (409).
     """
 
     def __init__(
@@ -84,9 +99,8 @@ class ReportJobOutcomeService:
         if worker is None or worker.node.tenant_id != tenant_id:
             raise WorkerNotFoundError(worker_id)
 
-        # The job is read here, before the caller changes the
-        # worker's state, because complete(), fail() and
-        # cancel_job() all clear running_job.
+        # The job is read here, before the worker lets go of it,
+        # because finish_job() clears running_job.
         job = worker.running_job
 
         if job is None or job.id != job_id:
@@ -102,17 +116,11 @@ class ReportJobOutcomeService:
         worker: Worker,
         worker_id: WorkerId,
         job: Job,
+        outcome: Callable[[Job], None],
         event_type: str,
         expected_lease_id: UUID,
         tenant_id: TenantId,
     ) -> Worker:
-        # job is passed in explicitly, captured by the caller
-        # before worker.complete()/worker.fail() ran -- both
-        # already cleared worker.running_job to None by the
-        # time this method runs, so re-deriving it here from
-        # worker.running_job would resolve to None instead of
-        # the job that just finished.
-
         # Release the lease, and persist the worker as IDLE,
         # before persisting the job's terminal status -- same
         # ordering, and the same two races it avoids, as
@@ -123,15 +131,26 @@ class ReportJobOutcomeService:
             tenant_id=tenant_id,
         )
 
+        worker.finish_job()
+
         self._worker_repository.save(
             worker,
         )
 
-        if job.assigned_node_id is not None:
+        stored = store_outcome(
+            job,
+            outcome,
+            job_repository=self._job_repository,
+        )
+
+        if stored is None:
+            raise JobOutcomeNotStoredError(job.id)
+
+        if stored.assigned_node_id is not None:
             released = self._node_repository.release(
-                job.assigned_node_id,
+                stored.assigned_node_id,
                 tenant_id,
-                job.resources,
+                stored.resources,
             )
 
             if not released:
@@ -141,18 +160,14 @@ class ReportJobOutcomeService:
                 logger.error(
                     "Job %s is assigned to node %s, but that node was not "
                     "found in tenant %s. The node release was skipped.",
-                    job.id,
-                    job.assigned_node_id,
+                    stored.id,
+                    stored.assigned_node_id,
                     tenant_id,
                 )
 
-        self._job_repository.save(
-            job,
-        )
-
         if self._record_job_events_service is not None:
             self._record_job_events_service.record_for_job(
-                job,
+                stored,
                 event_type=event_type,
             )
 
@@ -185,6 +200,10 @@ class ReportJobOutcomeService:
                 already reclaimed this job, or the caller's
                 lease_id no longer matches what is actually
                 current (ADR 0036). Nothing is persisted.
+            JobOutcomeNotStoredError: the job is no longer the
+                assignment that ran (ADR 0130). The lease is
+                released and the worker is idle; the job is left
+                as stored.
         """
         worker, job = self._get_owning_worker(
             worker_id,
@@ -192,14 +211,11 @@ class ReportJobOutcomeService:
             tenant_id,
         )
 
-        worker.complete(
-            exit_code=exit_code,
-        )
-
         return self._finish(
             worker,
             worker_id,
             job,
+            partial(Job.complete, exit_code=exit_code),
             event_type="JobCompleted",
             expected_lease_id=lease_id,
             tenant_id=tenant_id,
@@ -225,14 +241,11 @@ class ReportJobOutcomeService:
             tenant_id,
         )
 
-        worker.fail(
-            exit_code=exit_code,
-        )
-
         return self._finish(
             worker,
             worker_id,
             job,
+            partial(Job.fail, exit_code=exit_code),
             event_type="JobFailed",
             expected_lease_id=lease_id,
             tenant_id=tenant_id,
@@ -259,14 +272,11 @@ class ReportJobOutcomeService:
             tenant_id,
         )
 
-        worker.cancel_job(
-            exit_code=exit_code,
-        )
-
         return self._finish(
             worker,
             worker_id,
             job,
+            partial(Job.confirm_cancelled, exit_code=exit_code),
             event_type="JobCancelled",
             expected_lease_id=lease_id,
             tenant_id=tenant_id,

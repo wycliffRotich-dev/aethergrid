@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from functools import partial
 from uuid import UUID
 
 from app.application.services.job_execution_service import (
@@ -10,6 +11,7 @@ from app.application.services.job_execution_service import (
 from app.application.services.job_execution_support import (
     give_up_cancelled_assignment,
     start_held_job,
+    store_outcome,
 )
 from app.application.services.record_job_events_service import (
     RecordJobEventsService,
@@ -279,24 +281,22 @@ class WorkerExecutionLoop:
             tenant_id=tenant_id,
         )
 
-        if result.cancelled:
-            worker.cancel_job(
-                exit_code=result.exit_code,
-            )
+        exit_code = result.exit_code
 
+        if result.cancelled:
+            outcome = partial(Job.confirm_cancelled, exit_code=exit_code)
             outcome_event = "JobCancelled"
         elif result.succeeded:
-            worker.complete(
-                exit_code=result.exit_code,
-            )
-
+            outcome = partial(Job.complete, exit_code=exit_code)
             outcome_event = "JobCompleted"
         else:
-            worker.fail(
-                exit_code=result.exit_code,
-            )
-
+            outcome = partial(Job.fail, exit_code=exit_code)
             outcome_event = "JobFailed"
+
+        # The worker lets go of the job here. The outcome is written to the
+        # job as stored below, with a fenced write (ADR 0130); changing the
+        # held job in place would show the outcome before that write.
+        worker.finish_job()
 
         # Persist the worker as IDLE *before* persisting the job's
         # terminal status. The lease was released above, before the
@@ -320,11 +320,30 @@ class WorkerExecutionLoop:
             worker,
         )
 
-        if job.assigned_node_id is not None:
+        # The outcome is written over the job as stored, not this loop's
+        # copy. A cancel that landed during the run is kept, since a
+        # finished job overwrites CANCELLING (ADR 0029), and nothing is
+        # written over a job recovery reclaimed or another writer
+        # finished (ADR 0130).
+        stored = store_outcome(
+            job,
+            outcome,
+            job_repository=self._job_repository,
+        )
+
+        if stored is None:
+            logger.warning(
+                "The outcome of job %s was not stored: recovery reclaimed "
+                "it or another writer finished it first (ADR 0130).",
+                job.id,
+            )
+            return
+
+        if stored.assigned_node_id is not None:
             released = self._node_repository.release(
-                job.assigned_node_id,
+                stored.assigned_node_id,
                 tenant_id,
-                job.resources,
+                stored.resources,
             )
 
             if not released:
@@ -334,50 +353,17 @@ class WorkerExecutionLoop:
                 logger.error(
                     "Job %s is assigned to node %s, but that node was not "
                     "found in tenant %s. The node release was skipped.",
-                    job.id,
-                    job.assigned_node_id,
+                    stored.id,
+                    stored.assigned_node_id,
                     tenant_id,
                 )
-
-        # The renewal thread's periodic check (keep_lease_alive)
-        # is the only place this loop learns a cancellation was
-        # requested. If a cancellation is persisted by a
-        # concurrent CancelJobService call after the renewal
-        # thread's last check but before the subprocess finishes
-        # naturally, job (this loop's local copy) never learns
-        # about it: stop_renewing.set() wakes the renewal thread
-        # immediately, with no final check. ADR 0029 already
-        # establishes that the outcome-decision race is
-        # intentional -- a job finishing naturally before its
-        # kill signal arrives correctly resolves to
-        # COMPLETED/FAILED, not CANCELLED. This does not change
-        # that. It only preserves the separate, narrower audit
-        # fact that cancellation was ever requested, which
-        # otherwise gets silently overwritten by this call's own
-        # unconditional save. A direct field assignment, not a
-        # state transition: cancellation_requested_at is a plain
-        # timestamp, not a status this job is moving through.
-        current = self._job_repository.get_by_id(job.id, tenant_id)
-
-        if (
-            current is not None
-            and current.cancellation_requested_at is not None
-            and job.cancellation_requested_at is None
-        ):
-            job.cancellation_requested_at = (
-                current.cancellation_requested_at
-            )
-
-        self._job_repository.save(
-            job,
-        )
 
         # The outcome is stored first and the event is written last. A
         # failed event write then loses one event, and it cannot leave a
         # released lease with a job that is still RUNNING.
         if self._record_job_events_service is not None:
             self._record_job_events_service.record_for_job(
-                job,
+                stored,
                 event_type=outcome_event,
             )
 

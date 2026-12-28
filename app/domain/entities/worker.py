@@ -230,6 +230,26 @@ class Worker:
         self.running_job = None
         self.status = WorkerStatus.IDLE
 
+    def finish_job(
+        self,
+    ) -> None:
+        """
+        Let go of the running job once its outcome is decided (ADR 0130).
+
+        The job's own transition is not made here. Whoever reports the
+        outcome writes it to the job as stored, with a fenced write.
+        Changing the held job in place would show the outcome before that
+        write, because in the in-memory repository the held job is the
+        stored job.
+        """
+        if self.running_job is None:
+            raise ValueError(
+                "No running job."
+            )
+
+        self.running_job = None
+        self.status = WorkerStatus.IDLE
+
     def drain(
         self,
     ) -> None:
