@@ -11,7 +11,7 @@ const short = (id: string) => id.slice(0, 8);
 
 function Panel({ title, wide, children }: { title: string; wide?: boolean; children: ReactNode }) {
   return (
-    <section className={`rounded-2xl border border-blue-500/40 bg-blue-950/40 p-4 ${wide ? "lg:col-span-4" : "lg:col-span-1"}`}>
+    <section className={`rounded-2xl border border-blue-500/40 bg-blue-950/40 min-w-0 p-4 ${wide ? "lg:col-span-4" : "lg:col-span-1"}`}>
       <h2 className="mb-3 border-l-4 border-sky-400 pl-3 text-base font-bold uppercase text-sky-300">{title}</h2>
       {children}
     </section>
@@ -43,25 +43,27 @@ export function Dashboard({ snapshot }: { snapshot: RunSnapshot }) {
       {view.refusedAfterDone && <p className="mx-auto max-w-4xl text-center text-lg text-slate-300">{COPY.summary}</p>}
       <div className="grid gap-3 lg:grid-cols-4">
         <Panel title={COPY.timeline} wide>
-          <svg viewBox={`0 0 ${SVG_WIDTH} 210`} role="img" aria-label={COPY.timeline} className="h-auto w-full min-w-[640px] fill-slate-200 text-[13px]">
-            <text x="0" y="60">{COPY.workerA}</text>
-            <text x="0" y="78" className="fill-slate-400">{short(a.id)}</text>
-            <text x="0" y="132">{COPY.workerB}</text>
-            <text x="0" y="150" className="fill-slate-400">{short(b.id)}</text>
-            <rect x={x(at.acquired)} y="48" width={x(at.reclaimed) - x(at.acquired)} height="32" rx="8" className="fill-blue-700" />
-            <text x={x(at.acquired) + 12} y="69">{`${COPY.lease.toLowerCase()} ${short(run.lease_id)} \u2022 ${run.lease_length_seconds} s \u2022 ${COPY.renewedAt} ${clock(run.last_renewed_at)}`}</text>
-            <line x1={x(at.expires)} x2={x(at.expires)} y1="30" y2="175" strokeDasharray="6 4" className="stroke-amber-400" strokeWidth="2" />
-            <text x={x(at.expires)} y="20" textAnchor="middle" className="fill-amber-400">{`${clock(run.lease_expires_at)} ${COPY.leaseExpires}, ${clock(run.reclaimed_at)} ${COPY.jobReclaimed}`}</text>
-            <rect x={x(at.second)} y="120" width={x(at.completed) - x(at.second)} height="32" rx="8" className="fill-emerald-700" />
-            <text x={x(at.second) + 10} y="141">{COPY.secondLease}</text>
-            <text x={x(at.completed)} y="170" textAnchor="end" className="fill-emerald-400">{`${clock(run.completed_at)} ${COPY.jobCompletedOnB}`}</text>
-            <circle cx={x(at.refused)} cy="64" r="8" className="fill-red-500" />
-            <text x={SVG_WIDTH} y="44" textAnchor="end" className="fill-red-400">{`${clock(run.refused_at)} ${COPY.workerALetter} ${refusal.operation} ${COPY.refusedWord}, ${run.stale_renew_status}`}</text>
-            <line x1={x(0)} x2={x(axisEnd)} y1="182" y2="182" className="stroke-blue-500" />
-            {ticksOf(axisEnd).map((t) => (
-              <text key={t} x={x(t)} y="202" textAnchor="middle" className="fill-slate-400">{t === 0 ? clock(run.job_created_at) : `+${t} s`}</text>
-            ))}
-          </svg>
+          <div className="overflow-x-auto">
+            <svg viewBox={`0 0 ${SVG_WIDTH} 210`} role="img" aria-label={COPY.timeline} className="h-auto w-full min-w-[1000px] fill-slate-200 text-[13px]">
+              <text x="0" y="60">{COPY.workerA}</text>
+              <text x="0" y="78" className="fill-slate-400">{short(a.id)}</text>
+              <text x="0" y="132">{COPY.workerB}</text>
+              <text x="0" y="150" className="fill-slate-400">{short(b.id)}</text>
+              <rect x={x(at.acquired)} y="48" width={x(at.reclaimed) - x(at.acquired)} height="32" rx="8" className="fill-blue-700" />
+              <text x={x(at.acquired) + 12} y="69">{`${COPY.lease.toLowerCase()} ${short(run.lease_id)} \u2022 ${run.lease_length_seconds} s \u2022 ${COPY.renewedAt} ${clock(run.last_renewed_at)}`}</text>
+              <line x1={x(at.expires)} x2={x(at.expires)} y1="30" y2="175" strokeDasharray="6 4" className="stroke-amber-400" strokeWidth="2" />
+              <text x={x(at.expires)} y="20" textAnchor="middle" className="fill-amber-400">{`${clock(run.lease_expires_at)} ${COPY.leaseExpires}, ${clock(run.reclaimed_at)} ${COPY.jobReclaimed}`}</text>
+              <rect x={x(at.second)} y="120" width={x(at.completed) - x(at.second)} height="32" rx="8" className="fill-emerald-700" />
+              <text x={x(at.second) + 10} y="141">{COPY.secondLease}</text>
+              <text x={x(at.completed)} y="170" textAnchor="end" className="fill-emerald-400">{`${clock(run.completed_at)} ${COPY.jobCompletedOnB}`}</text>
+              <circle cx={x(at.refused)} cy="64" r="8" className="fill-red-500" />
+              <text x={SVG_WIDTH} y="44" textAnchor="end" className="fill-red-400">{`${clock(run.refused_at)} ${COPY.workerALetter} ${refusal.operation} ${COPY.refusedWord}, ${run.stale_renew_status}`}</text>
+              <line x1={x(0)} x2={x(axisEnd)} y1="182" y2="182" className="stroke-blue-500" />
+              {ticksOf(axisEnd).map((t) => (
+                <text key={t} x={x(t)} y="202" textAnchor="middle" className="fill-slate-400">{t === 0 ? clock(run.job_created_at) : `+${t} s`}</text>
+              ))}
+            </svg>
+          </div>
         </Panel>
         <Panel title={COPY.refusal}>
           <Rows rows={[
