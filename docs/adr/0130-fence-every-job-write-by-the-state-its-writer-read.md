@@ -51,7 +51,9 @@ InvalidJobTransition, which ended the whole tick.
    count must equal an exact list that shrinks with each slice. A new
    unconditional job write fails CI (ADR 0129), and so does fencing a
    listed write without taking it off the list.
-5. A job holds its node's capacity while assigned_node_id is set, and the
+5. A job holds its node's capacity while assigned_node_id is set and it is
+   SCHEDULED, RUNNING or CANCELLING, or CANCELLED with no cancel request,
+   and the
    capacity is returned exactly once, by the writer whose fenced write
    clears it. Job.release_node clears the node of a CANCELLED job, and
    release_held_capacity returns the capacity only if that write lands.
@@ -368,3 +370,17 @@ outcome, and the expected set was wrong. The guard lists only the
 creation of a job. tests/architecture, tests/domain, tests/application,
 tests/presentation and tests/scripts give 2601 passed with the Postgres
 test database. ruff and mypy are clean.
+
+2027-01-01. Decision 5 stated that a job holds its node's capacity while
+assigned_node_id is set. A finished job keeps its node as the record of
+where it ran, and the outcome that finished it already returned the
+capacity, so the rule is now stated with the statuses it covers, here,
+in Job.release_node and in release_held_capacity. No behavior changed.
+test_a_finished_job_holds_no_capacity pins the rule on both backends. The
+capacity token refuses a completed or failed job with InvalidJobTransition
+before any write, and returns nothing for a job cancelled after a request.
+A reclaim returns nothing for all three, and each job keeps its status and
+its node. Two breaks were run. Letting release_node clear any job failed
+exactly the completed and failed cases, with DID NOT RAISE, and removing
+the cancel-request check in release_held_capacity failed exactly the
+cancelled cases, on both backends.
