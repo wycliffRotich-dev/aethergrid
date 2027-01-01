@@ -1,0 +1,77 @@
+# Rehearses the upgrade from the newest release to the commit under test
+# (ADR 0135). The rehearsal makes its own throwaway database password, so
+# this workflow reads no secret and a pull request from a fork gets
+# nothing it could take. It has no path filter, so both jobs report on
+# every pull request and can be required (ADR 0129, decision 4).
+name: Upgrade rehearsal
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  rehearsal-scope:
+    # Decides whether a pull request can change the upgrade, by the tested
+    # rules of scripts/rehearsal_scope.py. A push to main and a manual run
+    # always rehearse.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.scope.outputs.run }}
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - name: Decide whether the rehearsal runs
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          run=$(git diff --name-only --no-renames "origin/$BASE_REF...HEAD" | python3 scripts/rehearsal_scope.py scope)
+          echo "rehearsal needed: $run"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+  upgrade-rehearsal:
+    # Upgrades a database seeded through the newest release reachable from
+    # this commit, and fails on a changed row, a schema that differs from a
+    # fresh one, or a migration applied other than the new files (ADR 0133,
+    # ADR 0135). A skipped run counts as passing.
+    needs: [rehearsal-scope]
+    if: needs.rehearsal-scope.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.11"
+      - name: Choose the release to upgrade from
+        id: old
+        run: |
+          set -euo pipefail
+          old=$(git tag --merged HEAD | python3 scripts/rehearsal_scope.py old-release)
+          echo "upgrading from $old"
+          echo "old=$old" >> "$GITHUB_OUTPUT"
+      - name: Rehearse the upgrade
+        env:
+          OLD: ${{ steps.old.outputs.old }}
+        run: |
+          set -euo pipefail
+          python3 scripts/upgrade_rehearsal.py --old "$OLD" --new HEAD

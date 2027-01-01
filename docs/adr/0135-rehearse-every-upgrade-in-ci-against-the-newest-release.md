@@ -2,8 +2,8 @@
 
 ## Status
 
-Proposed. Slice 1 is built, tested and rehearsed. Slice 2 is not
-started.
+Proposed. Slice 1 landed. Slice 2 is built and tested and has not
+run in CI yet.
 
 Related: ADR 0075, ADR 0085, ADR 0110, ADR 0129, ADR 0133 and ADR 0134.
 
@@ -163,5 +163,56 @@ version, created no table and added no column, and passed in 67
 seconds. It printed "the upgrade changed nothing in 11 tables" and "the upgraded schema matches a fresh one (808 lines)". Both times the new API
 served the seeded node, worker and job. On main the second run ends at
 the comparison with "the upgrade applied no migration".
+
+Not claimed: safe to expose.
+
+2027-01-01. Slice 1 landed on main. Slice 2 built and tested.
+scripts/rehearsal_scope.py holds the two rules the workflow uses: the
+scope, a list of paths and directories that covers every COPY source of
+the Dockerfile and also .dockerignore, which decides what the build can
+see, and the old release, the newest vX.Y.Z tag compared as numbers.
+.github/workflows/upgrade-rehearsal.yml pipes git diff --name-only
+--no-renames into the first and git tag --merged HEAD into the second,
+so a file moved out of the app tree still counts and a tag on another
+branch is never chosen. Every shell step runs with set -euo pipefail, so
+a failed git cannot pass for an empty diff.
+
+Tests. test_rehearsal_scope.py holds 26 tests and
+test_upgrade_rehearsal_workflow.py 12, which read the workflow as text
+because no YAML parser is installed. Run against an untouched worktree
+of main at 2b95f23, the workflow tests gave 12 failed in 0.06s, each on the
+missing file, and the scope tests stopped at collection with
+"ImportError: cannot import name 'rehearsal_scope' from 'scripts' (unknown location)". With the change the two files give 38 passed in 0.11s, and
+tests/scripts gives 805 passed in 34.26s. ruff, run with no cache, and mypy are
+clean.
+
+Mutation check. Thirteen breaks were run against the two files, and
+each failed exactly the expected tests. Of the module: the app tree left
+out of the scope (4), the build lock left out (2), a directory matched
+by name (1), tags compared as text (1), a release pattern that accepts a
+suffix (1), no refusal without a release (2) and the scope command
+printing the opposite (1). Of the workflow: a path filter (1), write
+permission (1), an action pinned by tag (1), the rehearsal run without
+the scope (1), a shell step without pipefail (1) and a diff that folds
+renames (1). That is 18 failing cases. No break survived, and both files
+were restored byte for byte after each.
+
+Two findings from the runs. The refusal break was first predicted to
+fail one test. It failed two, because without the refusal max() raises
+Python's own message, which the command test also checks, so the
+prediction was corrected and the tests were not changed. And one run of
+the workflow path-filter break also failed the module's scope-command
+test. The scope-command break before it keeps the file's size, and the
+restore landed in the same second, so Python's bytecode cache, which
+checks only size and whole-second mtime, kept serving the mutated code.
+The exact-set gate stopped the run on it. The breaks now run with
+PYTHONDONTWRITEBYTECODE=1 and delete the module's bytecode after each
+restore, and the counts above are from that run. A stale load always
+adds failures the prediction does not hold, so the exact-set gates of
+the earlier slices, which all matched, were not affected.
+
+What is not shown yet. That the workflow parses and runs on GitHub, and
+that the rehearsal passes on a runner with no build cache. The pull
+request that carries this slice is the first run.
 
 Not claimed: safe to expose.
