@@ -128,6 +128,28 @@ def _read(
     return columns, rows
 
 
+def _added_column_names(
+    before_columns: list[str], after_columns: list[str]
+) -> list[str] | None:
+    """
+    The columns an upgrade added to a table: those after every column
+    the table had before it, in order. None when the columns from
+    before are not the first columns after it, in the same order,
+    which is a change and not an addition (ADR 0133).
+    """
+    width = len(before_columns)
+    if after_columns[:width] != before_columns:
+        return None
+    return after_columns[width:]
+
+
+def _too_many_values(table: str, column: str, count: int) -> str:
+    return (
+        f"{table}: the added column {column} holds {count} values, "
+        "expected one"
+    )
+
+
 def compare_snapshots(before: Snapshot, after: Snapshot) -> list[str]:
     """
     Compare two sets of table exports, each a table name mapped to CSV
@@ -137,6 +159,11 @@ def compare_snapshots(before: Snapshot, after: Snapshot) -> list[str]:
     A table that is only in the second export was created by the
     upgrade. It is skipped when it holds no rows and named with its
     row count when it holds some (ADR 0110).
+
+    Columns that follow every column a table had before the upgrade
+    were added by it. The rows are still compared on the columns from
+    before, and an added column that holds more than one value is
+    named (ADR 0133). Any other change to the column list is named.
     """
     differences: list[str] = []
 
@@ -155,12 +182,18 @@ def compare_snapshots(before: Snapshot, after: Snapshot) -> list[str]:
         before_columns, before_rows = _read(table, before[table])
         after_columns, after_rows = _read(table, after[table])
 
-        if before_columns != after_columns:
+        added = _added_column_names(before_columns, after_columns)
+        if added is None:
             differences.append(
                 f"{table}: columns changed from {before_columns} "
                 f"to {after_columns}"
             )
             continue
+
+        for column in added:
+            count = len({row[column] for row in after_rows.values()})
+            if count > 1:
+                differences.append(_too_many_values(table, column, count))
 
         for row_id in sorted(before_rows.keys() - after_rows.keys()):
             differences.append(f"{table} {row_id}: row removed")
@@ -186,6 +219,33 @@ def created_tables(before: Snapshot, after: Snapshot) -> list[str]:
     the upgrade created (ADR 0110).
     """
     return sorted(set(after) - set(before))
+
+
+def added_columns(before: Snapshot, after: Snapshot) -> list[str]:
+    """
+    One line for each column the upgrade added to a table that exists
+    before it, the tables in order and the columns in the order of the
+    export (ADR 0133). A null is shown as null. A column that holds
+    more than one value raises, because compare_snapshots names it as a
+    difference and it must never be described as accepted.
+    """
+    lines: list[str] = []
+    for table in sorted(set(before) & set(after)):
+        before_columns, _ = _read(table, before[table])
+        after_columns, rows = _read(table, after[table])
+        for column in _added_column_names(before_columns, after_columns) or []:
+            values = {row[column] for row in rows.values()}
+            if len(values) > 1:
+                raise ValueError(_too_many_values(table, column, len(values)))
+            prefix = f"the upgrade added the column {table}.{column}"
+            if not values:
+                lines.append(f"{prefix} to a table with no rows")
+                continue
+            (value,) = values
+            shown = "null" if value == NULL_MARKER else repr(value)
+            unit = "row" if len(rows) == 1 else "rows"
+            lines.append(f"{prefix}, holding {shown} in {len(rows)} {unit}")
+    return lines
 
 
 # The tables the seed creates rows in, which migration 0005 reads or
@@ -1432,6 +1492,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"the upgrade changed nothing in {len(before)} tables")
         for created in created_tables(before, after):
             print(f"the upgrade created the table {created}")
+        for column_line in added_columns(before, after):
+            print(column_line)
 
         def new_compose(
             arguments: Sequence[str],
