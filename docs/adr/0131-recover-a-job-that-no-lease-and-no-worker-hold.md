@@ -166,3 +166,9 @@ the no-retry test on both backends. tests/architecture, tests/domain,
 tests/application, tests/presentation and tests/scripts give 2622 passed
 with the Postgres test database. ruff, run with no cache, and mypy are
 clean.
+
+2027-01-01. unschedule_job was rewritten so that it needs no
+type: ignore. Its behavior is unchanged: the sweep, scheduler and
+reconciliation tests pass, and slice 2's two helper breaks, no release
+after a landed unschedule and no capacity token after a refused one,
+still fail exactly their tests on both backends.
