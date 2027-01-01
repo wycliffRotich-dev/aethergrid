@@ -2,7 +2,9 @@
 
 ## Status
 
-Proposed. Built and tested, not yet run in a real rehearsal.
+Accepted. The upgrade rehearsal accepts a column that an upgrade adds
+after the existing ones when it holds one value in every row, prints it,
+and still compares every row on the columns from before.
 
 Related: ADR 0071, ADR 0085, ADR 0087, ADR 0110 and ADR 0132.
 
@@ -139,5 +141,15 @@ expected tests:
 
 That is 18 failing cases. No break survived, and the script was restored
 byte for byte after each.
+
+Not claimed: safe to expose.
+
+2027-01-01. Status changed to Accepted. The real upgrade rehearsal ran
+from v0.8.0 to c3b4ffa, the commit whose rehearsal had stopped, with the
+script from 2719d5f, and passed in 72 seconds. It applied
+migrations 11 to 14 and printed: "the upgrade changed nothing in 10 tables", "the upgrade added the column public.jobs.version, holding '0' in 1 row". The
+tables it reported as created were: public.scenario_runs. It printed "the upgraded schema matches a fresh one (808 lines)",
+"the seeded worker still held the job with the seeded command", and that the new API served the seeded node, worker and
+job. The run left nothing behind, as its own check requires.
 
 Not claimed: safe to expose.
