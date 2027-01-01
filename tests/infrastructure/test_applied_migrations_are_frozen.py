@@ -59,6 +59,9 @@ EXPECTED_CHECKSUMS = {
     "0013_create_the_public_scenario_runs_view.sql": (
         "c9f57e0aa716884d61047f7e856cfa86d54d17c19a44748cf00640550308d742"
     ),
+    "0014_give_jobs_a_version.sql": (
+        "27fc067538262eb6ab4d7224f066fd0e47e96cd7107a8efb71e8fd8c8af0dfa9"
+    ),
 }
 
 

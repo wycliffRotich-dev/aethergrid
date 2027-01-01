@@ -41,6 +41,11 @@ UNFENCED_FIELDS = (
     "command",
 )
 
+# The fence's own token (ADR 0132). Every write advances it and every fenced
+# write compares it, but no method on Job changes it, so it is neither a
+# lifecycle field nor fixed at creation.
+CONCURRENCY_TOKEN_FIELDS = ("version",)
+
 
 class JobRepositorySaveIfUnchangedContract:
     """
@@ -276,3 +281,112 @@ class JobRepositorySaveIfUnchangedContract:
         fetched = repository.get_by_id(job.id, DEFAULT_TENANT_ID)
         assert fetched is not None
         assert getattr(fetched, field) == changed
+
+    def test_refuses_a_job_that_changed_and_changed_back(
+        self,
+        repository,
+        node_id: NodeId,
+    ) -> None:
+        # ADR 0132: after the snapshot the job was unscheduled and scheduled
+        # again on the same node. Its lifecycle fields read as before, so only
+        # the version shows the change, and the stale write is refused.
+        job = make_job()
+        job.queue()
+        job.assign_to(node_id)
+        repository.save(job)
+        expected = copy.deepcopy(job)
+        stale = copy.deepcopy(job)
+        stale.unschedule()
+
+        other = copy.deepcopy(job)
+        other.unschedule()
+        repository.save(other)
+        other.assign_to(node_id)
+        repository.save(other)
+
+        assert repository.save_if_unchanged(stale, expected) is False
+        fetched = repository.get_by_id(job.id, DEFAULT_TENANT_ID)
+        assert fetched is not None
+        assert fetched.status == JobStatus.SCHEDULED
+        assert fetched.assigned_node_id == node_id
+
+    def test_refuses_a_write_over_a_newer_version_alone(
+        self,
+        repository,
+    ) -> None:
+        # ADR 0132: another writer stored the job again with nothing
+        # changed. Only the version moved, and the stale write is refused.
+        job = make_job()
+        job.queue()
+        repository.save(job)
+        expected = copy.deepcopy(job)
+        stale = copy.deepcopy(job)
+        stale.cancel()
+        repository.save(copy.deepcopy(job))
+
+        assert repository.save_if_unchanged(stale, expected) is False
+        fetched = repository.get_by_id(job.id, DEFAULT_TENANT_ID)
+        assert fetched is not None
+        assert fetched.status == JobStatus.QUEUED
+
+    def test_save_writes_version_zero_then_one_more_each_time(
+        self,
+        repository,
+    ) -> None:
+        # ADR 0132: a new job is stored at version 0, and every later save
+        # stores one more and sets it on the job.
+        job = make_job()
+        job.queue()
+        repository.save(job)
+        assert job.version == 0
+
+        repository.save(job)
+
+        assert job.version == 1
+        fetched = repository.get_by_id(job.id, DEFAULT_TENANT_ID)
+        assert fetched is not None
+        assert fetched.version == 1
+
+    def test_a_landed_write_sets_the_next_version_on_the_job(
+        self,
+        repository,
+    ) -> None:
+        # ADR 0132: a caller goes on from the job it wrote, so a landed write
+        # sets the stored version on that job.
+        job = make_job()
+        job.queue()
+        repository.save(job)
+        expected = copy.deepcopy(job)
+        candidate = copy.deepcopy(job)
+        candidate.cancel()
+
+        assert repository.save_if_unchanged(candidate, expected) is True
+
+        assert candidate.version == expected.version + 1
+        fetched = repository.get_by_id(job.id, DEFAULT_TENANT_ID)
+        assert fetched is not None
+        assert fetched.version == candidate.version
+
+    def test_a_refused_write_changes_no_version(
+        self,
+        repository,
+        node_id: NodeId,
+    ) -> None:
+        # ADR 0132: a refused write leaves the stored version and the
+        # writer's job as they were.
+        job = make_job()
+        job.queue()
+        repository.save(job)
+        expected = copy.deepcopy(job)
+        stale = copy.deepcopy(job)
+        stale.cancel()
+        moved = copy.deepcopy(job)
+        moved.assign_to(node_id)
+        repository.save(moved)
+
+        assert repository.save_if_unchanged(stale, expected) is False
+
+        assert stale.version == expected.version
+        fetched = repository.get_by_id(job.id, DEFAULT_TENANT_ID)
+        assert fetched is not None
+        assert fetched.version == 1

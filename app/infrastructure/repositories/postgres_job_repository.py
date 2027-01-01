@@ -47,7 +47,7 @@ class PostgresJobRepository(JobRepository):
         )
 
         with self._pool.connection() as conn:
-            cursor = conn.execute(
+            cursor = conn.cursor(row_factory=dict_row).execute(
                 """
                 INSERT INTO jobs (
                     id, cpu_cores, memory_mib, vram_mib,
@@ -55,7 +55,7 @@ class PostgresJobRepository(JobRepository):
                     retry_count, status, assigned_node_id,
                     submitted_at, started_at, completed_at,
                     command, exit_code, cancellation_requested_at,
-                    execution_timeout_seconds, tenant_id
+                    execution_timeout_seconds, tenant_id, version
                 ) VALUES (
                     %(id)s, %(cpu_cores)s, %(memory_mib)s,
                     %(vram_mib)s, %(priority)s, %(constraints)s,
@@ -65,7 +65,7 @@ class PostgresJobRepository(JobRepository):
                     %(command)s, %(exit_code)s,
                     %(cancellation_requested_at)s,
                     %(execution_timeout_seconds)s,
-                    %(tenant_id)s
+                    %(tenant_id)s, 0
                 )
                 ON CONFLICT (id) DO UPDATE SET
                     cpu_cores = EXCLUDED.cpu_cores,
@@ -83,8 +83,10 @@ class PostgresJobRepository(JobRepository):
                     command = EXCLUDED.command,
                     exit_code = EXCLUDED.exit_code,
                     cancellation_requested_at = EXCLUDED.cancellation_requested_at,
-                    execution_timeout_seconds = EXCLUDED.execution_timeout_seconds
+                    execution_timeout_seconds = EXCLUDED.execution_timeout_seconds,
+                    version = jobs.version + 1
                 WHERE jobs.tenant_id = EXCLUDED.tenant_id
+                RETURNING version
                 """,
                 {
                     "id": str(job.id),
@@ -110,10 +112,14 @@ class PostgresJobRepository(JobRepository):
                 },
             )
 
-            if cursor.rowcount == 0:
-                raise JobTenantConflictError(
-                    f"job {job.id} belongs to another tenant"
-                )
+            row = cursor.fetchone()
+
+        if row is None:
+            raise JobTenantConflictError(
+                f"job {job.id} belongs to another tenant"
+            )
+
+        job.version = row["version"]
 
     def save_if_unchanged(
         self,
@@ -162,9 +168,11 @@ class PostgresJobRepository(JobRepository):
                         command = %(command)s,
                         exit_code = %(exit_code)s,
                         cancellation_requested_at = %(cancellation_requested_at)s,
-                        execution_timeout_seconds = %(execution_timeout_seconds)s
+                        execution_timeout_seconds = %(execution_timeout_seconds)s,
+                        version = version + 1
                     WHERE id = %(id)s
                       AND tenant_id = %(tenant_id)s
+                      AND version = %(expected_version)s
                       AND status = %(expected_status)s
                       AND retry_count = %(expected_retry_count)s
                       AND assigned_node_id IS NOT DISTINCT FROM %(expected_assigned_node_id)s
@@ -200,6 +208,7 @@ class PostgresJobRepository(JobRepository):
                         job.execution_timeout.total_seconds()
                     ),
                     "tenant_id": str(job.tenant_id),
+                    "expected_version": expected.version,
                     "expected_status": expected.status.value,
                     "expected_retry_count": expected.retry_count,
                     "expected_assigned_node_id": expected_assigned_node_id,
@@ -215,6 +224,7 @@ class PostgresJobRepository(JobRepository):
         assert row is not None
 
         if row["did_update"]:
+            job.version = expected.version + 1
             return True
 
         if (
@@ -321,4 +331,5 @@ class PostgresJobRepository(JobRepository):
                 if row["execution_timeout_seconds"] is not None
                 else DEFAULT_EXECUTION_TIMEOUT
             ),
+            version=row["version"],
         )
