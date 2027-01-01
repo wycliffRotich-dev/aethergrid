@@ -123,8 +123,10 @@ def release_held_capacity(
     Return the capacity a CANCELLED job holds on node_id, exactly once
     (ADR 0130).
 
-    The job holds its node's capacity while assigned_node_id is set. This
-    clears it with a fenced write and returns the capacity only if that
+    A job holds its node's capacity while assigned_node_id is set and it
+    is SCHEDULED, RUNNING or CANCELLING, or CANCELLED with no cancel
+    request (see Job.release_node). This clears the node with a fenced
+    write and returns the capacity only if that
     write lands. A job that no longer holds node_id returns nothing, and a
     refused write means another writer cleared the node first or changed
     the job since it was read, so this returns nothing either.

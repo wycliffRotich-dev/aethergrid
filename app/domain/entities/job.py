@@ -304,9 +304,12 @@ class Job:
         """
         Give up the node of a CANCELLED job (ADR 0130).
 
-        A job holds its node's capacity while assigned_node_id is set. The
-        writer that clears it in a fenced write returns the capacity, so
-        clearing it is how a release is claimed exactly once. Only a
+        A job holds its node's capacity while assigned_node_id is set and
+        the job is SCHEDULED, RUNNING or CANCELLING, or CANCELLED with no
+        cancel request. A finished job keeps its node only as the record of
+        where it ran: the outcome that finished it returned the capacity.
+        The writer that clears a held node in a fenced write returns the
+        capacity, so clearing it is how a release is claimed exactly once. Only a
         cancelled job gives up its node this way. Unschedule, retry and
         reclaim clear the node with their own transition.
         """
