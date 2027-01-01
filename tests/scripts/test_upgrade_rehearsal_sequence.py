@@ -241,3 +241,50 @@ def test_a_run_with_no_created_table_prints_no_created_line(
     out = capsys.readouterr().out
     assert "the upgrade created the table" not in out
     assert SUCCESS in out.splitlines()
+
+
+ADDED = {**SEEDED, "public.jobs": "id,version\n1,0\n"}
+ADDED_LINE = (
+    "the upgrade added the column public.jobs.version, holding '0' in 1 row"
+)
+
+
+def test_each_added_column_is_printed_after_the_success_line(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    wire(monkeypatch, snapshot=SEEDED, after=ADDED)
+
+    assert upgrade_rehearsal.main(["--old", "v0.8.0"]) == 0
+
+    lines = capsys.readouterr().out.splitlines()
+    start = lines.index(SUCCESS)
+    assert lines[start + 1] == ADDED_LINE
+
+
+def test_the_added_columns_are_printed_after_the_created_tables(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    wire(monkeypatch, snapshot=SEEDED, after={**ADDED, **CREATED})
+
+    assert upgrade_rehearsal.main(["--old", "v0.8.0"]) == 0
+
+    lines = capsys.readouterr().out.splitlines()
+    start = lines.index(SUCCESS)
+    assert lines[start + 1 : start + 5] == [
+        "the upgrade created the table public.lease_reclaims",
+        "the upgrade created the table public.lease_refusals",
+        "the upgrade created the table public.public_demo_scope",
+        ADDED_LINE,
+    ]
+
+
+def test_a_run_with_no_added_column_prints_no_added_line(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    wire(monkeypatch, snapshot=SEEDED)
+
+    assert upgrade_rehearsal.main(["--old", "v0.8.0"]) == 0
+
+    out = capsys.readouterr().out
+    assert "the upgrade added the column" not in out
+    assert SUCCESS in out.splitlines()
