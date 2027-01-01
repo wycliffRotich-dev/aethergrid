@@ -2,7 +2,9 @@
 
 ## Status
 
-Proposed. Built and tested, not yet run in a real rehearsal.
+Accepted. Every command the upgrade rehearsal starts gets its stdin from
+/dev/null, so a rehearsal started from a script leaves the rest of that
+script to run.
 
 Related: ADR 0075, ADR 0114 and ADR 0133.
 
@@ -86,5 +88,17 @@ against every test_upgrade_rehearsal file, and each failed exactly the
 expected tests: the stdin argument removed from _run failed the two child
 tests, and removed from _archive failed the archive test. No break
 survived, and the script was restored byte for byte after each.
+
+Not claimed: safe to expose.
+
+2027-01-01. Status changed to Accepted. The real upgrade rehearsal ran
+from v0.8.0 to f094e3d with the script from a802421. It was
+started from a script fed to bash on its stdin, with no redirection of its
+own stdin, the way the v0.9.0 run that lost its caller's input was
+started. It passed in 73 seconds, and the lines of the calling
+script after it ran, among them the restart of the developer's stack. It
+applied migrations 11 to 14 and printed "the upgrade changed nothing in 10 tables",
+"the upgrade added the column public.jobs.version, holding '0' in 1 row", "the upgraded schema matches a fresh one (808 lines)" and "the seeded worker still held the job with the seeded command", and the new API
+served the seeded node, worker and job.
 
 Not claimed: safe to expose.
