@@ -2,7 +2,9 @@
 
 ## Status
 
-Proposed.
+Accepted. Landed in #675 (f129e9d) and released in v0.9.0. ADR 0130
+extends the fence to every job write, and ADR 0132 adds the version to
+it.
 
 Related: ADR 0029, ADR 0064, ADR 0092 and ADR 0114.
 
@@ -165,3 +167,7 @@ tests give 6 failed, 13 passed. With main's application code, the new
 tests give 1 warning, 1 error. On this branch, tests/architecture,
 tests/application, the cancel API tests and every job repository test
 give 820 passed, including Postgres. ruff and mypy are clean.
+
+2027-01-01. Status changed to Accepted. The fence landed in #675 (f129e9d). ADR 0130 extended it to every
+job write and ADR 0132 added the version. The change is in
+v0.9.0, released on 2027-01-01 at 93f63f9.

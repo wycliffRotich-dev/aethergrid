@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed.
+Accepted. Landed in #674 (269be25) and released in v0.9.0.
 
 Related: ADR 0064, ADR 0092, ADR 0093, ADR 0114 and ADR 0127.
 
@@ -116,3 +116,6 @@ Against main's code, 32 of the 93 tests in the scheduler and node
 contract files fail. On this branch all 93 pass, and 806 pass across
 tests/architecture, tests/application and the node contract tests on
 all three backends, including Postgres. ruff and mypy are clean.
+
+2027-01-01. Status changed to Accepted. The atomic allocate and release landed in #674 (269be25). The change is in
+v0.9.0, released on 2027-01-01 at 93f63f9.
