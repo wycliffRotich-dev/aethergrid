@@ -301,3 +301,47 @@ def test_an_entry_is_parsed_into_its_parts() -> None:
     assert entries == [
         Entry(1, 7, "Reconciliation Loop", "0007-reconciliation-loop.md", "how it repairs.")
     ]
+
+
+PRESENT = re.compile(
+    r"\b(now|yet|so far|today|currently|for now|the next change)\b", re.IGNORECASE
+)
+
+
+def present_claims(entries: list[Entry]) -> list[str]:
+    """Summaries that speak of the present, which goes stale (ADR 0137)."""
+    found: list[str] = []
+    for entry in entries:
+        match = PRESENT.search(entry.summary)
+        if match is not None:
+            found.append(f"ADR {entry.number:04d} says {match.group(0)!r}")
+    return found
+
+
+def test_no_summary_makes_a_claim_about_the_present() -> None:
+    entries, _, _ = real()
+    assert present_claims(entries) == []
+
+
+def test_a_summary_that_says_now_is_named() -> None:
+    found = present_claims([entry(1, summary="It now does a thing.")])
+    assert found == ["ADR 0001 says 'now'"]
+
+
+def test_a_summary_that_says_yet_is_named() -> None:
+    found = present_claims([entry(1, summary="Nothing does it yet.")])
+    assert found == ["ADR 0001 says 'yet'"]
+
+
+def test_a_summary_that_says_so_far_is_named() -> None:
+    found = present_claims([entry(1, summary="It failed once so far.")])
+    assert found == ["ADR 0001 says 'so far'"]
+
+
+def test_a_capitalised_now_is_named() -> None:
+    found = present_claims([entry(1, summary="Now it does a thing.")])
+    assert found == ["ADR 0001 says 'Now'"]
+
+
+def test_a_word_that_only_contains_now_is_not_named() -> None:
+    assert present_claims([entry(1, summary="It is known and acknowledged.")]) == []
