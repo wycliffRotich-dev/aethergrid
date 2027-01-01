@@ -333,10 +333,13 @@ def _run(
     check: bool = True,
     timeout: float = DEFAULT_COMMAND_TIMEOUT,
 ) -> subprocess.CompletedProcess[str]:
+    # No command gets the stdin of the rehearsal, so none can read the
+    # input of whoever started it (ADR 0134).
     try:
         result = subprocess.run(
             list(command),
             cwd=cwd,
+            stdin=subprocess.DEVNULL,
             env=None if env is None else dict(env),
             text=True,
             capture_output=True,
@@ -1158,6 +1161,7 @@ def _archive(sha: str) -> bytes:
     result = subprocess.run(
         ["git", "archive", "--format=tar", sha],
         cwd=REPO_ROOT,
+        stdin=subprocess.DEVNULL,
         capture_output=True,
         check=False,
     )
