@@ -43,7 +43,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     exit_code INTEGER,
     cancellation_requested_at TEXT,
     execution_timeout_seconds REAL,
-    tenant_id TEXT NOT NULL
+    tenant_id TEXT NOT NULL,
+    version INTEGER NOT NULL DEFAULT 0
 );
 """
 
@@ -61,6 +62,7 @@ class SqliteJobRepository(JobRepository):
         self._connection.execute(_CREATE_TABLE_SQL)
         self._upgrade_tenant_column()
         self._upgrade_execution_timeout_column()
+        self._upgrade_version_column()
         self._connection.commit()
 
     def _upgrade_tenant_column(self) -> None:
@@ -112,6 +114,24 @@ class SqliteJobRepository(JobRepository):
                 "ALTER TABLE jobs ADD COLUMN execution_timeout_seconds REAL",
             )
 
+    def _upgrade_version_column(self) -> None:
+        """
+        Add the version column (ADR 0132) to a jobs table that predates
+        it. Every existing job starts at version 0, which the column's
+        default gives it, so no backfill is needed.
+        """
+        columns = {
+            row["name"]
+            for row in self._connection.execute(
+                "PRAGMA table_info(jobs)",
+            )
+        }
+
+        if "version" not in columns:
+            self._connection.execute(
+                "ALTER TABLE jobs ADD COLUMN version INTEGER NOT NULL DEFAULT 0",
+            )
+
     def save(
         self,
         job: Job,
@@ -142,8 +162,9 @@ class SqliteJobRepository(JobRepository):
                 exit_code,
                 cancellation_requested_at,
                 execution_timeout_seconds,
-                tenant_id
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                tenant_id,
+                version
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
             ON CONFLICT(id) DO UPDATE SET
                 cpu_cores = excluded.cpu_cores,
                 memory_mib = excluded.memory_mib,
@@ -160,8 +181,10 @@ class SqliteJobRepository(JobRepository):
                 command = excluded.command,
                 exit_code = excluded.exit_code,
                 cancellation_requested_at = excluded.cancellation_requested_at,
-                execution_timeout_seconds = excluded.execution_timeout_seconds
+                execution_timeout_seconds = excluded.execution_timeout_seconds,
+                version = jobs.version + 1
             WHERE jobs.tenant_id = excluded.tenant_id
+            RETURNING version
             """,
             (
                 str(job.id),
@@ -189,12 +212,15 @@ class SqliteJobRepository(JobRepository):
             ),
         )
 
-        if cursor.rowcount == 0:
+        rows = cursor.fetchall()
+
+        if not rows:
             raise JobTenantConflictError(
                 f"job {job.id} belongs to another tenant"
             )
 
         self._connection.commit()
+        job.version = rows[0]["version"]
 
     def save_if_unchanged(
         self,
@@ -230,9 +256,11 @@ class SqliteJobRepository(JobRepository):
                 command = ?,
                 exit_code = ?,
                 cancellation_requested_at = ?,
-                execution_timeout_seconds = ?
+                execution_timeout_seconds = ?,
+                version = version + 1
             WHERE id = ?
               AND tenant_id = ?
+              AND version = ?
               AND status = ?
               AND retry_count = ?
               AND assigned_node_id IS ?
@@ -276,6 +304,7 @@ class SqliteJobRepository(JobRepository):
                 job.execution_timeout.total_seconds(),
                 str(job.id),
                 str(job.tenant_id),
+                expected.version,
                 expected.status.value,
                 expected.retry_count,
                 (
@@ -310,6 +339,7 @@ class SqliteJobRepository(JobRepository):
         self._connection.commit()
 
         if cursor.rowcount == 1:
+            job.version = expected.version + 1
             return True
 
         owner_row = self._connection.execute(
@@ -453,4 +483,5 @@ class SqliteJobRepository(JobRepository):
                 if row["execution_timeout_seconds"] is not None
                 else DEFAULT_EXECUTION_TIMEOUT
             ),
+            version=row["version"],
         )

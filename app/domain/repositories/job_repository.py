@@ -16,7 +16,13 @@ class JobRepository(ABC):
     def save(
         self,
         job: Job,
-    ) -> None: ...
+    ) -> None:
+        """
+        Store `job` unconditionally: version 0 for a new job, one more
+        than the stored version otherwise, and set `job.version` to it
+        (ADR 0132).
+        """
+        ...
 
     @abstractmethod
     def save_if_unchanged(
@@ -26,13 +32,16 @@ class JobRepository(ABC):
     ) -> bool:
         """
         Persist `job` only when the stored row in `job.tenant_id`
-        still matches the lifecycle state of `expected` (status,
-        retry_count, assigned_node_id, started_at, completed_at,
-        exit_code, and cancellation_requested_at).
+        still matches `expected`: its version and its lifecycle state
+        (status, retry_count, assigned_node_id, started_at,
+        completed_at, exit_code, and cancellation_requested_at). The
+        version catches a job that changed and changed back (ADR 0132).
 
-        Returns True when the stored row matched and was updated,
-        or False when no job with `job.id` exists in `job.tenant_id`
-        or its lifecycle state changed since `expected` was read.
+        Returns True when the stored row matched and was updated, and
+        then sets `job.version` to the stored version, one more than
+        `expected.version`. Returns False when no job with `job.id`
+        exists in `job.tenant_id` or it changed since `expected` was
+        read, and leaves `job.version` as it was.
         Raises ValueError if `expected` does not share `id` and
         `tenant_id` with `job`, and raises JobTenantConflictError
         when `job.id` belongs to another tenant (ADR 0064).

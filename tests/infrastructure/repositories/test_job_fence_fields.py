@@ -4,6 +4,7 @@ import dataclasses
 
 from app.domain.entities.job import Job
 from tests.infrastructure.repositories.contract.job_repository_save_if_unchanged_contract import (
+    CONCURRENCY_TOKEN_FIELDS,
     FENCED_LIFECYCLE_FIELDS,
     UNFENCED_FIELDS,
 )
@@ -19,4 +20,8 @@ def test_every_job_field_is_fenced_or_declared_fixed() -> None:
     fields = {f.name for f in dataclasses.fields(Job)}
 
     assert set(FENCED_LIFECYCLE_FIELDS).isdisjoint(UNFENCED_FIELDS)
-    assert fields == set(FENCED_LIFECYCLE_FIELDS) | set(UNFENCED_FIELDS)
+    assert fields == (
+        set(FENCED_LIFECYCLE_FIELDS)
+        | set(UNFENCED_FIELDS)
+        | set(CONCURRENCY_TOKEN_FIELDS)
+    )

@@ -251,4 +251,5 @@ class PostgresWorkerRepository(WorkerRepository):
                 if row["execution_timeout_seconds"] is not None
                 else DEFAULT_EXECUTION_TIMEOUT
             ),
+            version=row["version"],
         )

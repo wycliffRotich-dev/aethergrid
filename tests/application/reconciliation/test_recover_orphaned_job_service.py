@@ -18,6 +18,7 @@ from app.application.reconciliation.recover_orphaned_job_service import (
     RecoverOrphanedJobService,
 )
 from app.application.services.cancel_job_service import CancelJobService
+from app.application.services.job_execution_support import unschedule_job
 from app.application.services.record_job_events_service import (
     RecordJobEventsService,
 )
@@ -421,4 +422,45 @@ def test_a_cancel_during_the_unschedule_returns_the_capacity_once(
     assert stored.status == JobStatus.CANCELLED
     assert stored.assigned_node_id is None
     assert _available(w) == ONE_CREDIT
+    assert _events(w) == []
+
+
+def _schedule_again(w):
+    # The scheduler found no idle worker and unscheduled the job, then
+    # scheduled it onto the same node on a later tick (ADR 0132).
+    assert unschedule_job(
+        _stored(w),
+        w.node.id,
+        job_repository=w.jobs,
+        node_repository=w.nodes,
+    ) is not None
+    assert w.nodes.allocate(w.node.id, T, JOB)
+    queued = copy.deepcopy(_stored(w))
+    scheduled = copy.deepcopy(queued)
+    scheduled.assign_to(w.node.id)
+    assert w.jobs.save_if_unchanged(scheduled, queued)
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_a_job_scheduled_again_since_the_first_sighting_is_left_alone(
+    backend: str,
+    request: pytest.FixtureRequest,
+) -> None:
+    """
+    ADR 0132 and ADR 0131: the sweep saw the job SCHEDULED, and the
+    scheduler then unscheduled it and scheduled it again onto the same node.
+    Its lifecycle fields read as before, but it was scheduled a moment ago,
+    not stranded for the grace period, so the sweep must leave it.
+    """
+    w = _world(backend, request, scheduled=True)
+
+    _pass_at(w, 0)
+    _schedule_again(w)
+    assert _available(w) == HELD
+    _pass_at(w, 30)
+
+    assert _stored(w).status == JobStatus.SCHEDULED, (
+        "the sweep unscheduled a job scheduled again since its first sighting"
+    )
+    assert _available(w) == HELD
     assert _events(w) == []

@@ -100,6 +100,14 @@ class Job:
     attempt. None until the job has actually run once.
     """
 
+    version: int = field(default=0, compare=False)
+    """
+    The stored version of this job, its optimistic concurrency token (ADR
+    0132). The repository sets it on every read and advances it on every
+    write. No method on this class changes it, and it is not part of the
+    job's value, so two jobs that differ only in version compare equal.
+    """
+
     _ALLOWED_TRANSITIONS = {
         JobStatus.SUBMITTED: {
             JobStatus.QUEUED,

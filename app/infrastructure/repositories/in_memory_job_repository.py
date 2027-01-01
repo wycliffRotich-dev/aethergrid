@@ -44,6 +44,7 @@ class InMemoryJobRepository(JobRepository):
                     f"job {job.id} belongs to another tenant"
                 )
 
+            job.version = 0 if existing is None else existing.version + 1
             self._jobs[str(job.id)] = job
 
     def save_if_unchanged(
@@ -67,8 +68,13 @@ class InMemoryJobRepository(JobRepository):
                     f"job {job.id} belongs to another tenant"
                 )
 
+            if existing.version != expected.version:
+                return False
+
             if not _lifecycle_matches(existing, expected):
                 return False
+
+            version = existing.version + 1
 
             if existing is not job:
                 for slot in Job.__slots__:
@@ -77,6 +83,9 @@ class InMemoryJobRepository(JobRepository):
                         slot,
                         copy.deepcopy(getattr(job, slot)),
                     )
+
+            existing.version = version
+            job.version = version
 
             return True
 

@@ -384,3 +384,12 @@ its node. Two breaks were run. Letting release_node clear any job failed
 exactly the completed and failed cases, with DID NOT RAISE, and removing
 the cancel-request check in release_held_capacity failed exactly the
 cancelled cases, on both backends.
+
+2027-01-01. The last point of Decision 7 holds that recovery never meets a
+job unscheduled and scheduled again on the same node, because every
+recovery path reaches a job through a worker's lease or running job. The
+orphan sweep of ADR 0131 reaches a SCHEDULED job through neither, so that
+premise stopped holding when the sweep landed. A test run against main
+showed the sweep unscheduling a job the scheduler had scheduled again
+since its first sighting, on both backends. ADR 0132 closes it with the
+version column this point foresaw, which every fenced write now compares.
