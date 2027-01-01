@@ -2,8 +2,8 @@
 
 ## Status
 
-Proposed. Slice 1 landed. Slice 2 is built and tested and has not
-run in CI yet.
+Accepted. Both slices landed. The rehearsal runs in CI, and its two
+checks are required on main.
 
 Related: ADR 0075, ADR 0085, ADR 0110, ADR 0129, ADR 0133 and ADR 0134.
 
@@ -216,3 +216,31 @@ that the rehearsal passes on a runner with no build cache. The pull
 request that carries this slice is the first run.
 
 Not claimed: safe to expose.
+
+2027-01-01. Slice 2 landed and ran on GitHub. Decision 7 done.
+The pull request #699 ran the workflow for the first time, on 6c1df8f
+(run 53168515387): rehearsal-scope reported that the rehearsal was
+needed, upgrade-rehearsal chose v0.9.0, and both jobs succeeded. The
+push to main after the merge, on 3aecda9 (run 53169125349), chose
+v0.9.0 again and succeeded in every step. Its rehearsal step reported
+11 tables exported before the upgrade and none changed by it, an
+upgraded schema that matches a fresh one (808 lines), the seeded worker
+still holding the job with the seeded command, and the new API serving
+the seeded node, worker and job. That upgrade added no migration, the
+case slice 1 was built for, and the rule accepted it. Every other
+workflow on 3aecda9 succeeded: CI, Container hardening, CodeQL and
+README clean clone.
+
+After that run on main, rehearsal-scope and upgrade-rehearsal were
+added to the required checks of ruleset 19165592, Project Main Branch,
+as decision 7 says. Read back with
+
+```
+gh api repos/wycliffRotich-dev/aethergrid/rulesets/19165592
+```
+
+the ruleset requires ten checks, each from GitHub Actions (integration
+15368): changes, e2e, frontend, hardening, rehearsal-scope, test (3.11),
+test (3.12), test-sqlite (3.11), test-sqlite (3.12) and
+upgrade-rehearsal. It requires branches to be up to date, and it is
+active.
