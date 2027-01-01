@@ -2,7 +2,8 @@
 
 ## Status
 
-Proposed. Slice 1 is built and tested. Slice 2 is not started.
+Proposed. Slice 1 is built, tested and rehearsed. Slice 2 is not
+started.
 
 Related: ADR 0075, ADR 0085, ADR 0110, ADR 0129, ADR 0133 and ADR 0134.
 
@@ -149,5 +150,18 @@ That is 14 failing cases. No break survived, and the script was restored
 byte for byte after each. The first prediction for the four-digit break
 named one test. The run failed two, the second on its message, and the
 prediction was corrected, not the tests.
+
+Not claimed: safe to expose.
+
+2027-01-01. Slice 1 rehearsed for real, twice, against 6a78b43. From
+v0.8.0, whose migration files end at 0010, the rehearsal applied
+migrations 11, 12, 13 and 14 and no other, the four files the new
+release adds, and passed in 74 seconds. It printed "the upgrade changed nothing in 10 tables" and
+"the upgraded schema matches a fresh one (808 lines)". From v0.9.0, whose migration files are the same as the new
+release's, the rehearsal applied no migration, printed no applied
+version, created no table and added no column, and passed in 67
+seconds. It printed "the upgrade changed nothing in 11 tables" and "the upgraded schema matches a fresh one (808 lines)". Both times the new API
+served the seeded node, worker and job. On main the second run ends at
+the comparison with "the upgrade applied no migration".
 
 Not claimed: safe to expose.
