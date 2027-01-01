@@ -172,3 +172,9 @@ type: ignore. Its behavior is unchanged: the sweep, scheduler and
 reconciliation tests pass, and slice 2's two helper breaks, no release
 after a landed unschedule and no capacity token after a refused one,
 still fail exactly their tests on both backends.
+
+2027-01-01. Decision 3 starts the grace period again when a job's
+lifecycle changed. A job can change and change back, as one unscheduled
+and scheduled again on the same node does, so the sighting now compares
+the job's version as well (ADR 0132 slice 2). Such a job is no longer
+called stranded, and its grace period runs from the change.

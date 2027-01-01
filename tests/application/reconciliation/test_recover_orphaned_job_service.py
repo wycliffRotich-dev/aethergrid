@@ -9,6 +9,7 @@ wins, and the node is credited once.
 from __future__ import annotations
 
 import copy
+import logging
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -464,3 +465,41 @@ def test_a_job_scheduled_again_since_the_first_sighting_is_left_alone(
     )
     assert _available(w) == HELD
     assert _events(w) == []
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_a_job_that_changed_and_changed_back_starts_its_grace_period_again(
+    backend: str,
+    request: pytest.FixtureRequest,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """
+    ADR 0132 slice 2 and ADR 0131: the scheduler unscheduled a sighted job
+    and scheduled it again on the same node. Its version moved, so at the
+    next pass the sweep does not call it stranded, and its grace period runs
+    from the change: a full grace period later it is unscheduled once.
+    """
+    w = _world(backend, request, scheduled=True)
+
+    _pass_at(w, 0)
+    _schedule_again(w)
+    with caplog.at_level(
+        logging.WARNING,
+        logger="app.application.reconciliation.recover_orphaned_job_service",
+    ):
+        _pass_at(w, 30)
+
+    assert "Unscheduling it" not in caplog.text, (
+        "the sweep called a job stranded that changed since its sighting"
+    )
+    assert _stored(w).status == JobStatus.SCHEDULED
+
+    _pass_at(w, 60)
+
+    stored = _stored(w)
+    assert stored.status == JobStatus.QUEUED, (
+        "the grace period did not start again at the change"
+    )
+    assert stored.assigned_node_id is None
+    assert _available(w) == ONE_CREDIT
+    assert _events(w) == ["JobUnscheduled"]

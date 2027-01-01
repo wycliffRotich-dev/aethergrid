@@ -47,7 +47,8 @@ def _same_lifecycle(
     now: Job,
 ) -> bool:
     return (
-        first.status == now.status
+        first.version == now.version
+        and first.status == now.status
         and first.retry_count == now.retry_count
         and first.assigned_node_id == now.assigned_node_id
         and first.started_at == now.started_at
@@ -71,8 +72,9 @@ class RecoverOrphanedJobService:
 
     The sweep reclaims such a job only once it has seen it orphaned,
     unchanged, on two passes at least the grace period apart. The first
-    sighting is remembered in this process; a job whose lifecycle changed
-    since starts its grace period again. The reclaim goes through
+    sighting is remembered in this process; a job that changed since, by
+    its version or its lifecycle, starts its grace period again (ADR 0132).
+    The reclaim goes through
     reclaim_job, fenced against the first sighting (ADR 0130), so an
     outcome or a new assignment that lands meanwhile wins, and the node is
     credited only when the reclaim's write lands. Two processes sweeping
