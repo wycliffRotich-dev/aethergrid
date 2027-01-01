@@ -188,14 +188,16 @@ def unschedule_job(
     Returns the job as written, or None when the unschedule did not land.
     """
     expected = copy.deepcopy(job)
-    candidate: Job | None = copy.deepcopy(job)
+    candidate = copy.deepcopy(job)
 
     try:
-        candidate.unschedule()  # type: ignore[union-attr]
+        candidate.unschedule()
     except InvalidJobTransition:
-        candidate = None
+        written = False
+    else:
+        written = job_repository.save_if_unchanged(candidate, expected)
 
-    if candidate is not None and job_repository.save_if_unchanged(candidate, expected):
+    if written:
         node_repository.release(node_id, job.tenant_id, job.resources)
         return candidate
 
