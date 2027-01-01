@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Slice 1, storage, landed. Slice 2, the sweep's sighting, is next.
+Accepted. Both slices landed.
 
 Related: ADR 0071, ADR 0128, ADR 0130 and ADR 0131.
 
@@ -67,7 +67,7 @@ backend and on PostgreSQL.
    Done.
 2. The sweep compares the version when it checks a sighting, so a job
    that changed and changed back starts its grace period again instead of
-   meeting a refused write and a warning that it was stranded.
+   meeting a refused write and a warning that it was stranded. Done.
 
 ## Consequences
 
@@ -81,9 +81,6 @@ backend and on PostgreSQL.
 
 ## Not Claimed
 
-- That the sweep's log is right in slice 1. It still treats a job that
-  changed and changed back as stranded, tries the fenced write and logs a
-  warning, and the write is refused. Slice 2 stops that.
 - That an older image advances the version. It does not, and Decision 4
   keeps the lifecycle fields for that window.
 
@@ -142,3 +139,15 @@ PostgreSQL write landed fails the landed-write test. An in-memory save
 that never advances the version fails four of its contract tests. Making
 the version part of the job's value fails the equality test. ruff, run
 with no cache, and mypy are clean.
+
+2027-01-01. Slice 2, the sweep's sighting. One test, on the in-memory
+backend and on PostgreSQL, lets the scheduler unschedule a sighted
+SCHEDULED job and schedule it again on the same node, then moves the
+sweep's clock. Run against an untouched worktree of main it gives
+2 failed, 22 deselected in 1.63s, each the test's own assertion: main's sweep still called
+the job stranded at the next pass and logged that it was unscheduling it,
+met a refused write, and then counted a new grace period from that pass
+instead of from the change. With the sighting comparing the version, the
+sweep's tests give 24 passed in 14.40s. Dropping the version from the sighting fails
+the new test on both backends, on its assertions. ruff, run with no
+cache, and mypy are clean.
