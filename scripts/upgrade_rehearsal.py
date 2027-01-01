@@ -778,11 +778,78 @@ def added_migrations(before: Migrations, after: Migrations) -> list[str]:
     ]
 
 
-def compare_migrations(before: Migrations, after: Migrations) -> list[str]:
+# A migration file, by the pattern of the app's loader. A test holds the
+# two patterns equal (ADR 0135).
+MIGRATION_FILE = re.compile(r"^(\d{4})_[a-z0-9_]+\.sql$")
+MIGRATIONS_DIR = Path("app/infrastructure/migrations/versions")
+
+
+def migration_files(tree: Path) -> dict[str, str]:
+    """
+    The migration files of one exported release, by version as
+    schema_migrations writes it, with their file names. Files that do not
+    end in .sql are skipped, as the loader skips them. A .sql file with
+    another name, a version that appears twice and a tree with no
+    migrations directory are errors (ADR 0135).
+    """
+    directory = tree / MIGRATIONS_DIR
+    if not directory.is_dir():
+        raise ValueError(f"{directory}: no migrations directory")
+    found: dict[str, str] = {}
+    for path in sorted(directory.iterdir()):
+        if path.suffix != ".sql":
+            continue
+        match = MIGRATION_FILE.match(path.name)
+        if match is None:
+            raise ValueError(f"{path.name} does not match NNNN_name.sql")
+        version = str(int(match.group(1)))
+        if version in found:
+            raise ValueError(
+                f"version {version} appears twice: {found[version]} and {path.name}"
+            )
+        found[version] = path.name
+    return found
+
+
+class _Trees(Protocol):
+    @property
+    def old_dir(self) -> Path: ...
+
+    @property
+    def new_dir(self) -> Path: ...
+
+
+def expected_migrations(environment: _Trees) -> dict[str, str]:
+    """
+    The migrations the upgrade must apply: the files of the new release
+    that the old release does not have, in version order (ADR 0135). A
+    file of the old release that the new one lacks, or names differently,
+    is an error, because the new release would then not hold what the
+    database already applied.
+    """
+    old = migration_files(environment.old_dir)
+    new = migration_files(environment.new_dir)
+    for version, name in sorted(old.items(), key=lambda item: int(item[0])):
+        if new.get(version) != name:
+            raise ValueError(f"{name} is in the old release and not in the new one")
+    return {
+        version: name
+        for version, name in sorted(new.items(), key=lambda item: int(item[0]))
+        if version not in old
+    }
+
+
+def compare_migrations(
+    before: Migrations, after: Migrations, expected: Mapping[str, str]
+) -> list[str]:
     """
     Return one line per problem: a version applied before the upgrade
-    that is missing afterwards, a name or checksum that changed, and an
-    upgrade that applied nothing. An empty list means none.
+    that is missing afterwards, and a name or checksum that changed.
+    Then, in version order, a file the new release adds that was not
+    applied, a version applied that is not a new file, and a version
+    applied under another name than its file (ADR 0135). expected maps
+    each version the new release adds to its file name. An empty list
+    means none.
     """
     problems: list[str] = []
     for version in sorted(before, key=int):
@@ -800,8 +867,25 @@ def compare_migrations(before: Migrations, after: Migrations) -> list[str]:
                     f"schema_migrations {version}: {column} changed "
                     f"from {old[column]!r} to {new[column]!r}"
                 )
-    if not added_migrations(before, after):
-        problems.append("the upgrade applied no migration")
+    added = {version: after[version]["name"] for version in after.keys() - before.keys()}
+    for version in sorted(added.keys() | expected.keys(), key=int):
+        want = expected.get(version)
+        got = added.get(version)
+        if got is None:
+            problems.append(
+                f"schema_migrations {version}: {want} is in the new release "
+                "and was not applied"
+            )
+        elif want is None:
+            problems.append(
+                f"schema_migrations {version}: applied by the upgrade and not "
+                "in the new release"
+            )
+        elif got != want:
+            problems.append(
+                f"schema_migrations {version}: applied as {got!r}, the new "
+                f"release names it {want!r}"
+            )
     return problems
 
 
@@ -1480,7 +1564,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         for added in added_migrations(migrations_before, migrations_after):
             print(f"applied migration {added}")
         migration_problems = compare_migrations(
-            migrations_before, migrations_after
+            migrations_before, migrations_after, expected_migrations(environment)
         )
         if migration_problems:
             raise RuntimeError(

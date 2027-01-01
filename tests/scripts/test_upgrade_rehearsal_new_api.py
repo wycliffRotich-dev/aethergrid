@@ -407,6 +407,12 @@ def wire(
     }
     for name, fake in new_api.items():
         monkeypatch.setattr(upgrade_rehearsal, name, fake, raising=False)
+    # The migration files the fake new release adds are what the fake
+    # upgrade applies (ADR 0135).
+    added = {v: r["name"] for v, r in UPGRADED_VERSIONS.items() if v not in VERSIONS}
+    monkeypatch.setattr(
+        upgrade_rehearsal, "expected_migrations", lambda e: added, raising=False
+    )
     return recorder
 
 
