@@ -2,7 +2,9 @@
 
 ## Status
 
-Proposed. Written before the change. It amends ADR 0118, decision 2, the
+Accepted. Built in #660 (fe1c754), seen live in a browser on
+demo.aethergrid.co.ke on 2026-12-25 (#663) and released in v0.9.0.
+Written before the change. It amends ADR 0118, decision 2, the
 list of calls the panel Checked at the lease names. Related: ADR 0036,
 ADR 0108, ADR 0113, ADR 0115, ADR 0118, ADR 0119.
 
@@ -109,3 +111,7 @@ source 84e6450. The same check then passed on demo.aethergrid.co.ke
 with nothing intercepted and no console or page errors. The live page
 sends its Content-Security-Policy and serves the recorded run b0e4df10
 with its 10 events. Wrangler was logged out afterwards.
+
+2027-01-01. Status changed to Accepted. It was built in #660 (fe1c754) and seen live in a browser on
+2026-12-25, as the entry above records (#663). The change is in
+v0.9.0, released on 2027-01-01 at 93f63f9.

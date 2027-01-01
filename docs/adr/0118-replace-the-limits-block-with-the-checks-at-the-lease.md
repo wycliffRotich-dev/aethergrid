@@ -2,7 +2,9 @@
 
 ## Status
 
-Proposed. Written before the change. It amends ADR 0115, decision 6,
+Accepted. Built in #621 (372e988) and released in v0.9.0. ADR 0124
+amends its decision 2. Written before the change. It amends ADR 0115,
+decision 6,
 the part that has the page carry a block of its own about what it
 leaves out. Related: ADR 0106, ADR 0108, ADR 0113, ADR 0115.
 
@@ -54,3 +56,7 @@ the panel was shown able to fail on a changed copy of the code. The
 panels that ADR 0106, items 5, 6 and 7, describe are not drawn.
 
 Not claimed: safe to expose.
+
+2027-01-01. Status changed to Accepted. The page was built in #621 (372e988), and ADR 0124 later amended
+decision 2. The change is in
+v0.9.0, released on 2027-01-01 at 93f63f9.
